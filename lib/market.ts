@@ -1,0 +1,212 @@
+import { FUT_SYMS, TFS, futOf, type FutSym, type Tf } from './config';
+import type { Candle, Mkt, Mode, Tick } from './types';
+
+interface Provider {
+  name: string; kind: 'futures' | 'spot';
+  history(t: Tf): Promise<Candle[]>;
+  open(onTick: (t: Tick) => void, onClose: () => void): Promise<void>;
+  close(): void;
+}
+
+function makeProvider(cfg: {
+  name: string; kind: 'futures' | 'spot'; url: string; subscribe: unknown;
+  history: (t: Tf) => Promise<Candle[]>; parse: (m: any) => Tick[] | null;
+}): Provider {
+  let ws: WebSocket | null = null;
+  return {
+    name: cfg.name, kind: cfg.kind, history: cfg.history,
+    open(onTick, onClose) {
+      return new Promise<void>((resolve, reject) => {
+        let got = false, done = false;
+        const fail = (e: Error) => { if (!done) { done = true; reject(e); } };
+        ws = new WebSocket(cfg.url);
+        const to = setTimeout(() => { if (!got) { fail(new Error('timeout')); try { ws?.close(); } catch { /* */ } } }, 7000);
+        ws.onopen = () => ws?.send(JSON.stringify(cfg.subscribe));
+        ws.onmessage = ev => {
+          let m: any; try { m = JSON.parse(ev.data); } catch { return; }
+          const ticks = cfg.parse(m); if (!ticks) return;
+          ticks.forEach(onTick);
+          if (!got) { got = true; done = true; clearTimeout(to); resolve(); }
+        };
+        ws.onclose = () => { clearTimeout(to); if (got) onClose(); else fail(new Error('closed')); };
+        ws.onerror = () => {};
+      });
+    },
+    close() { if (ws) { ws.onclose = null; ws.onmessage = null; try { ws.close(); } catch { /* */ } ws = null; } },
+  };
+}
+
+// Real futures data: Deribit perpetuals (public, no API key)
+const deribit = (fs: FutSym) => makeProvider({
+  name: `Deribit ${fs.deribit}`, kind: 'futures', url: 'wss://www.deribit.com/ws/api/v2',
+  subscribe: { jsonrpc: '2.0', id: 1, method: 'public/subscribe', params: { channels: [`ticker.${fs.deribit}.100ms`, `trades.${fs.deribit}.100ms`] } },
+  async history(t) {
+    const end = Date.now(), start = end - t.sec * 1000 * 300;
+    const r = await fetch(`https://www.deribit.com/api/v2/public/get_tradingview_chart_data?instrument_name=${fs.deribit}&start_timestamp=${start}&end_timestamp=${end}&resolution=${t.dres}`);
+    const d = (await r.json()).result;
+    if (!d || !d.ticks || d.ticks.length < 2) throw new Error('no data');
+    return d.ticks.map((x: number, i: number) => ({ t: x, o: d.open[i], h: d.high[i], l: d.low[i], c: d.close[i], v: d.volume[i] }));
+  },
+  parse(m) {
+    if (m.method !== 'subscription') return null;
+    const { channel, data } = m.params;
+    if (channel.startsWith('ticker.')) {
+      const s = data.stats || {};
+      return [{ price: data.last_price, mark: data.mark_price, index: data.index_price, funding: data.funding_8h, oi: data.open_interest,
+                high24: s.high, low24: s.low, chg24: s.price_change, ts: data.timestamp, size: 0 }];
+    }
+    if (channel.startsWith('trades.')) return data.map((t: any) => ({ price: t.price, size: fs.linear ? t.amount : t.amount / t.price, ts: t.timestamp }));
+    return null;
+  },
+});
+
+// Fallback if the futures feed is blocked in your region: Coinbase spot
+const coinbase = (fs: FutSym) => makeProvider({
+  name: `Coinbase ${fs.coinbase} spot`, kind: 'spot', url: 'wss://ws-feed.exchange.coinbase.com',
+  subscribe: { type: 'subscribe', product_ids: [fs.coinbase], channels: ['ticker'] },
+  async history(t) {
+    const r = await fetch(`https://api.exchange.coinbase.com/products/${fs.coinbase}/candles?granularity=${t.cb}`);
+    const a = await r.json();
+    if (!Array.isArray(a) || !a.length) throw new Error('no data');
+    return a.map((x: number[]) => ({ t: x[0] * 1000, o: x[3], h: x[2], l: x[1], c: x[4], v: x[5] })).sort((p: Candle, q: Candle) => p.t - q.t);
+  },
+  parse(m) {
+    if (m.type !== 'ticker' || !m.price) return null;
+    const p = +m.price, o = +m.open_24h;
+    return [{ price: p, size: +m.last_size || 0, mark: p, high24: +m.high_24h, low24: +m.low_24h, chg24: o ? ((p - o) / o) * 100 : null, ts: Date.parse(m.time) || Date.now() }];
+  },
+});
+
+export function genDemo(t: Tf, base: number): Candle[] {
+  const n = 300, ms = t.sec * 1000, end = Math.floor(Date.now() / ms) * ms, sig = 0.0007 * Math.sqrt(t.sec / 60);
+  let p = base * (1 - 0.01 * Math.random()), drift = 0;
+  const out: Candle[] = [];
+  for (let i = 0; i < n; i++) {
+    const o = p; let h = o, l = o;
+    drift = drift * 0.9 + (Math.random() - 0.5) * sig * 0.03;
+    for (let k = 0; k < 8; k++) { p *= 1 + drift + (Math.random() - 0.5) * sig * 0.9; h = Math.max(h, p); l = Math.min(l, p); }
+    out.push({ t: end - (n - 1 - i) * ms, o, h, l, c: p, v: 0.5 + Math.random() * 4 });
+  }
+  return out;
+}
+
+const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<T>((_, r) => setTimeout(() => r(new Error('timeout')), ms))]);
+const emptyMkt = (): Mkt => ({ price: null, mark: null, index: null, funding: null, oi: null, high24: null, low24: null, chg24: null });
+
+/** Live price + candle feed for ONE futures symbol at a time. Not a React object: components subscribe to it. */
+export class MarketFeed {
+  fs: FutSym = FUT_SYMS[0];
+  tf: Tf = TFS[0];
+  candles: Candle[] = [];
+  daily: Candle[] = [];       // for prior-day high / low / close
+  mkt: Mkt = emptyMkt();
+  mode: Mode = 'connecting';
+  status = { kind: '' as '' | 'live' | 'warn', text: 'Connecting…' };
+  srcName = 'Perpetual futures';
+  version = 0;
+  loadingHist = false;
+  onPrice: (sym: string, price: number) => void = () => {};
+  onMode: (mode: Mode) => void = () => {};
+
+  private gen = 0; private everLive = false;
+  private provider: Provider | null = null;
+  private retry: ReturnType<typeof setTimeout> | undefined;
+  private demoTimer: ReturnType<typeof setInterval> | undefined;
+  private tickers = new Set<() => void>();   // fires every tick (chart)
+  private watchers = new Set<() => void>();  // throttled, for React
+  private pending = false;
+
+  onTickEvent = (fn: () => void) => { this.tickers.add(fn); return () => { this.tickers.delete(fn); }; };
+  subscribe = (fn: () => void) => { this.watchers.add(fn); return () => { this.watchers.delete(fn); }; };
+  getVersion = () => this.version;
+  private bump(now = false) {
+    const fire = () => { this.pending = false; this.version++; this.watchers.forEach(w => w()); };
+    if (now) { fire(); return; }
+    if (!this.pending) { this.pending = true; setTimeout(fire, 250); }
+  }
+  private setStatus(kind: '' | 'live' | 'warn', text: string) { this.status = { kind, text }; this.bump(true); }
+
+  async start() {
+    const g = ++this.gen; clearTimeout(this.retry); clearInterval(this.demoTimer);
+    this.provider?.close(); this.provider = null;
+    const fs = this.fs, tf = this.tf;
+    this.mode = 'connecting'; this.daily = []; this.candles = []; this.mkt = emptyMkt(); this.bump(true); this.tickers.forEach(t => t());
+    for (const p of [deribit(fs), coinbase(fs)]) {
+      try {
+        this.setStatus('', `Connecting to ${p.name}…`);
+        const h = await withTimeout(p.history(tf), 7000);
+        if (g !== this.gen) { p.close(); return; }
+        if (!h || h.length < 2) throw new Error('empty');
+        this.candles = h; this.mkt.price = h[h.length - 1].c;
+        await p.open(t => { if (g === this.gen) this.tick(t); }, () => this.streamClosed(g));
+        if (g !== this.gen) { p.close(); return; }
+        this.provider = p; this.goLive(p); return;
+      } catch { p.close(); if (g !== this.gen) return; }
+    }
+    if (g !== this.gen) return;
+    if (this.everLive) { this.setStatus('warn', 'Connection lost · retrying…'); this.retry = setTimeout(() => this.start(), 5000); return; }
+    this.goDemo();
+  }
+
+  private streamClosed(g: number) {
+    if (g !== this.gen || this.mode !== 'live') return;
+    this.mode = 'connecting'; this.setStatus('warn', 'Connection lost · reconnecting…');
+    this.retry = setTimeout(() => this.start(), 2000);
+  }
+  private goLive(p: Provider) {
+    const g = this.gen;
+    p.history(TFS[5]).then(d => { if (g === this.gen) { this.daily = d; this.tickers.forEach(t => t()); } }).catch(() => {});
+    this.mode = 'live'; this.everLive = true; clearInterval(this.demoTimer);
+    this.srcName = p.kind === 'futures' ? 'Deribit perpetual' : 'Coinbase spot';
+    this.status = { kind: 'live', text: p.kind === 'futures' ? `LIVE · ${p.name}` : `LIVE · ${p.name} (futures feed unreachable, using spot price)` };
+    this.onMode('live'); this.bump(true); this.tickers.forEach(t => t());
+  }
+  private goDemo() {
+    this.mode = 'demo'; this.candles = genDemo(this.tf, this.fs.demoBase);
+    const p = this.candles[this.candles.length - 1].c;
+    this.mkt = { ...emptyMkt(), price: p, mark: p, index: p, funding: 0.0001 };
+    this.daily = genDemo(TFS[5], p);
+    this.srcName = 'Simulated prices';
+    this.status = { kind: 'warn', text: 'DEMO · simulated prices, no live connection' };
+    this.onMode('demo');
+    let drift = 0; const g = this.gen;
+    clearInterval(this.demoTimer);
+    this.demoTimer = setInterval(() => {
+      if (g !== this.gen) return;
+      drift = drift * 0.9 + (Math.random() - 0.5) * 0.00002;
+      const price = (this.mkt.price as number) * (1 + drift + (Math.random() - 0.5) * 0.0004);
+      this.tick({ price, mark: price, index: price, funding: 0.0001, size: Math.random() * 0.4, ts: Date.now() });
+    }, 400);
+    this.bump(true); this.tickers.forEach(t => t());
+  }
+
+  private tick(t: Tick) {
+    if (t.price == null || !isFinite(t.price)) return;
+    const m = this.mkt; m.price = t.price;
+    for (const k of ['mark', 'index', 'funding', 'oi', 'high24', 'low24', 'chg24'] as const) { const v = t[k]; if (v != null && isFinite(v)) m[k] = v; }
+    const cs = this.candles;
+    if (!this.loadingHist && cs.length) {
+      const ms = this.tf.sec * 1000, b = Math.floor((t.ts || Date.now()) / ms) * ms, c = cs[cs.length - 1];
+      if (b > c.t) {
+        cs.push({ t: b, o: c.c, h: Math.max(c.c, t.price), l: Math.min(c.c, t.price), c: t.price, v: t.size || 0 });
+        if (cs.length > 1500) cs.shift();
+      } else { c.c = t.price; c.h = Math.max(c.h, t.price); c.l = Math.min(c.l, t.price); c.v += t.size || 0; }
+    }
+    this.onPrice(this.fs.sym, t.price);
+    this.tickers.forEach(f => f()); this.bump();
+  }
+
+  setSymbol(sym: string) { if (sym === this.fs.sym) return; this.fs = futOf(sym); this.everLive = false; this.start(); }
+
+  async setTf(tf: Tf) {
+    this.tf = tf;
+    if (this.mode === 'live' && this.provider) {
+      this.loadingHist = true;
+      try { this.candles = await this.provider.history(tf); } catch { /* keep old candles */ }
+      this.loadingHist = false;
+    } else if (this.mode === 'demo') this.candles = genDemo(tf, this.mkt.price ?? this.fs.demoBase);
+    this.tickers.forEach(t => t()); this.bump(true);
+  }
+
+  stop() { this.gen++; clearTimeout(this.retry); clearInterval(this.demoTimer); this.provider?.close(); this.provider = null; }
+}
