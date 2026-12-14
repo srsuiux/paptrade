@@ -37,9 +37,12 @@ export const PRESETS: { k: string; label: string; show: Show }[] = [
 const KEY = 'papertrader.settings.v1';
 export function loadSettings(): ChartSettings {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const s = JSON.parse(sessionStorage.getItem(KEY) ?? localStorage.getItem(KEY) ?? 'null');   // this window's own copy first
     if (s) return { ...DEFAULT_SETTINGS, ...s, show: { ...DEFAULT_SETTINGS.show, ...s.show }, p: { ...DEFAULT_PARAMS, ...s.p }, overlay: { ...DEFAULT_SETTINGS.overlay, ...s.overlay } };
   } catch { /* ignore */ }
   return DEFAULT_SETTINGS;
 }
-export function saveSettings(s: ChartSettings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ } }
+export function saveSettings(s: ChartSettings) {
+  const v = JSON.stringify(s);   // session copy: this window only. Local copy: what a new window starts from.
+  try { sessionStorage.setItem(KEY, v); localStorage.setItem(KEY, v); } catch { /* ignore */ }
+}

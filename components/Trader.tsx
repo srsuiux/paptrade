@@ -10,6 +10,8 @@ import PropsBar from './PropsBar';
 import Resizer from './Resizer';
 import Watchlist from './Watchlist';
 import NotesPane from './NotesPane';
+import ChartGrid from './ChartGrid';
+import { DEFAULT_VIEW, type ViewState } from './TopBar';
 import { usePersisted } from '@/lib/persist';
 import TopBar from './TopBar';
 import { watch } from '@/lib/watch';
@@ -35,6 +37,9 @@ export default function Trader() {
 
   const chart = useRef<ChartHandle>(null);
   const [notesOpen, setNotesOpen] = usePersisted('notes.open', false);
+  const [layout, setLayout] = usePersisted<'single' | 'grid'>('layout', 'single');
+  const [gridTfs, setGridTfs] = usePersisted<string[]>('grid.tfs', ['1m', '5m', '15m', '1h']);
+  const [vw, setVw] = usePersisted<ViewState>('view', DEFAULT_VIEW);
   const [view, setView] = useState<'futures' | 'portfolio' | 'watch'>('futures');
   const [st, setSt] = useState<ChartSettings>(DEFAULT_SETTINGS);
   const [lev, setLev] = useState(25);
@@ -61,8 +66,9 @@ export default function Trader() {
     };
     unlockAudio();
     store.load('live'); draw.load(); setSt(loadSettings());
+    const offStore = store.listenOtherWindows(), offDraw = draw.listenOtherWindows();   // keep two windows in step
     spot.start(); feed.start();
-    return () => { feed.stop(); spot.stop(); };
+    return () => { feed.stop(); spot.stop(); offStore(); offDraw(); };
   }, [store, feed, spot, draw]);
 
   useEffect(() => watch.resume(), []);   // a running indicator watch carries on across reloads
@@ -115,17 +121,23 @@ export default function Trader() {
 
   return (
     <ServicesCtx.Provider value={svc}>
-      <div id="app" className={(st.panel ? '' : 'nopanel ') + (full ? 'full' : '')}>
+      <div id="app" className={(st.panel ? '' : 'nopanel ') + Object.entries(vw).filter(([, on]) => !on).map(([k]) => 'hide-' + k + ' ').join('') + (full ? 'full' : '')}>
         <TopBar feed={feed} acct={acct} store={store} draw={draw} themePref={themePref}
           onAdd={() => setModal({ kind: 'add' })}
           notesOpen={notesOpen} onNotes={() => setNotesOpen(v => !v)}
+          view={vw} onView={k => setVw(v => ({ ...v, [k]: !v[k] }))} layout={layout} onLayout={setLayout}
+          onResetView={() => { setVw(DEFAULT_VIEW); setLayout('single'); setNotesOpen(false); }}
           full={full} onFull={toggleFull} />
 
         {view === 'futures' ? (
           <main id="body">
             <section id="left">
               <div id="toolbar">
-                <select className="tbsel" value={feed.tf.k} title="Timeframe" aria-label="Timeframe" onChange={e => { const t = TFS.find(v => v.k === e.target.value); if (t) feed.setTf(t); }}>{TFS.map(t => <option key={t.k} value={t.k}>{t.k}</option>)}</select>
+                <div className="seg" role="group" aria-label="Chart layout">
+                  <button className={layout === 'single' ? 'on' : ''} title="One chart" onClick={() => setLayout('single')}>▢</button>
+                  <button className={layout === 'grid' ? 'on' : ''} title="Four timeframes at once (2×2)" onClick={() => setLayout('grid')}>▦</button>
+                </div>
+                {layout === 'single' && <select className="tbsel" value={feed.tf.k} title="Timeframe" aria-label="Timeframe" onChange={e => { const t = TFS.find(v => v.k === e.target.value); if (t) feed.setTf(t); }}>{TFS.map(t => <option key={t.k} value={t.k}>{t.k}</option>)}</select>}
                 <div className="sep" />
                 <select className="tbsel" value={st.type} onChange={e => setSettings({ type: e.target.value as ChartSettings['type'] })} title="Chart type">{CHART_TYPES.map(t => <option key={t.k} value={t.k}>{t.label}</option>)}</select>
                 <select className="tbsel" value="" title="Price scale options" aria-label="Price scale" onChange={e => { const k = e.target.value as 'log' | 'autoScale' | 'pct'; if (k) setSettings({ [k]: !st[k] }); e.target.blur(); }}>
@@ -148,11 +160,17 @@ export default function Trader() {
                 {notesOpen && <NotesPane onClose={() => setNotesOpen(false)} />}
                 {notesOpen && <Resizer target="notes" cssVar="--notes-w" min={320} max={1400} label="Drag to resize the notes" />}
                 <DrawToolbar draw={draw} sym={feed.fs.sym} onSnapshot={() => chart.current?.snapshot()} />
+                {layout === 'grid' ? (
+                  <ChartGrid feed={feed} store={store} draw={draw} positions={acct.positions} history={acct.history} settings={st} setSettings={setSettings} theme={theme}
+                    leverage={lev} setLev={setLev} margin={margin} setMargin={setMargin} onInstant={side => open(side, undefined, { tp: null, sl: null })}
+                    tfs={gridTfs} setTfs={setGridTfs} chartRef={chart} propsBar={<PropsBar draw={draw} onTrade={(side, _entry, tp, sl) => open(side, undefined, { tp, sl })} />} />
+                ) : (
                 <Chart ref={chart} feed={feed} store={store} draw={draw} positions={acct.positions} history={acct.history} settings={st} setSettings={setSettings} theme={theme}
                   leverage={lev} setLev={setLev} margin={margin} setMargin={setMargin}
                   onInstant={side => open(side, undefined, { tp: null, sl: null })} resetKey={`${feed.fs.sym}|${feed.tf.k}`}>
                   <PropsBar draw={draw} onTrade={(side, _entry, tp, sl) => open(side, undefined, { tp, sl })} />
                 </Chart>
+                )}
               </div>
               <PositionsPanel store={store} feed={feed} acct={acct} onFocus={id => chart.current?.focus(id)} />
             </section>

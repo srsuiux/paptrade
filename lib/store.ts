@@ -29,6 +29,14 @@ export class AccountStore {
     try { localStorage.setItem(this.key(), JSON.stringify(next)); } catch { /* ignore */ }
     this.listeners.forEach(l => l());
   }
+  /** Another window changed the saved account: take it, without writing it back. Returns the unsubscribe. */
+  listenOtherWindows() {
+    const on = (e: StorageEvent) => {
+      if (e.key !== this.key() || !e.newValue) return;
+      try { this.state = { ...newAcct(), ...JSON.parse(e.newValue) }; this.listeners.forEach(l => l()); } catch { /* ignore */ }
+    };
+    window.addEventListener('storage', on); return () => window.removeEventListener('storage', on);
+  }
   /** Returns the account with one more log line on top. */
   private L(a: Account, cat: LogCat, text: string, details?: string, sym?: string): Account {
     const ts = Date.now();

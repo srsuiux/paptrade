@@ -114,6 +114,14 @@ export default function NotesPane({ onClose }: { onClose: () => void }) {
   useEffect(() => { setNotes(loadNotes()); setReady(true); }, []);
   // once both the notes and the remembered choice are loaded, fall back to the latest note if the remembered one is gone
   useEffect(() => { if (ready && activeReady && !notes.some(n => n.id === active)) setActive(notes.length ? [...notes].sort((a, b) => b.updated - a.updated)[0].id : null); }, [ready, activeReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  // another window saved the notes: take them (unless identical), so two windows share one notebook
+  useEffect(() => {
+    const on = (e: StorageEvent) => {
+      if (e.key !== 'papertrader.notes.v2' || !e.newValue) return;
+      try { const v = JSON.parse(e.newValue); if (Array.isArray(v) && JSON.stringify(v) !== JSON.stringify(latest.current)) setNotes(v); } catch { /* ignore */ }
+    };
+    window.addEventListener('storage', on); return () => window.removeEventListener('storage', on);
+  }, []);
   latest.current = notes; if (ready) hydrated.current = true;   // only after the saved notes are in state, so an early unmount never writes an empty list
   useEffect(() => { if (!ready) return; const t = setTimeout(() => saveNotes(notes), 350); return () => clearTimeout(t); }, [notes, ready]);
   useEffect(() => () => { if (hydrated.current) saveNotes(latest.current); }, []);

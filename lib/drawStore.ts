@@ -34,6 +34,18 @@ export class DrawStore {
     } catch { /* ignore */ }
     this.emit();
   }
+  /** Another window changed drawings or alerts: take them, without writing them back. Returns the unsubscribe. */
+  listenOtherWindows() {
+    const on = (e: StorageEvent) => {
+      if (e.key !== KEY || !e.newValue) return;
+      try {
+        const s = JSON.parse(e.newValue);
+        this.drawings = s.drawings ?? []; this.alerts = s.alerts ?? []; this.style = { ...this.style, ...(s.style ?? {}) }; this.nextId = Math.max(this.nextId, s.nextId ?? 1);
+        this.emit();
+      } catch { /* ignore */ }
+    };
+    window.addEventListener('storage', on); return () => window.removeEventListener('storage', on);
+  }
   private persist() {
     try { localStorage.setItem(KEY, JSON.stringify({ drawings: this.drawings, alerts: this.alerts, style: this.style, nextId: this.nextId })); } catch { /* ignore */ }
   }

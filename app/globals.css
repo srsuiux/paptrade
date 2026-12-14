@@ -590,3 +590,24 @@ select,select.tbsel,#propsbar select,.irow select,.trow select,#controls select,
 .nchips small{margin-left:0;margin-right:auto}
 
 .alpop{display:flex;justify-content:space-between;gap:16px;padding:6px 10px;color:var(--gold)}
+
+/* 2x2 timeframe grid */
+.cgrid{flex:1;min-width:0;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:1px;background:var(--line)}
+.cell{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg);outline:1px solid transparent;outline-offset:-1px}
+.cell.on{outline-color:var(--accent)}
+.cellhead{flex:none;display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-bottom:1px solid var(--line);background:var(--panel);color:var(--muted)}
+.cellhead b{color:var(--text)}
+.cell #chartBox{flex:1;min-height:0}
+#instant[hidden]{display:none}
+
+/* master view settings: hide or show each part of the workspace */
+#app.hide-list .wlcols,#app.hide-list .wlscroll{display:none}
+#app.hide-list .wlbottom{flex:1}
+#app.hide-info .wlinfo{display:none}
+#app.hide-trade #orderdock{display:none}
+#app.hide-info.hide-trade .wlbottom{display:none}
+#app.hide-positions #bottom{display:none}
+#app.hide-tools #drawbar{display:none}
+.sgroup{padding:6px 10px 2px;color:var(--muted);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.scheck{cursor:pointer}.scheck:hover{background:var(--panel2)}.scheck input{accent-color:var(--accent);width:15px;height:15px}
+.setpop{max-height:calc(100vh - 100px);overflow-y:auto}

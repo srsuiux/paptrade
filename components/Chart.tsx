@@ -23,6 +23,8 @@ interface Props {
   feed: MarketFeed; store: AccountStore; draw: DrawStore; positions: Position[]; history: Closed[];
   settings: ChartSettings; setSettings: (p: Partial<ChartSettings>) => void; leverage: number; setLev: (n: number) => void; margin: string; setMargin: (s: string) => void;
   onInstant: (side: Side) => void; resetKey: string; theme: Theme; children?: ReactNode;
+  compact?: boolean;   // a cell of the 2x2 grid: no quick Long/Short bar
+  active?: boolean;    // only the active chart answers keyboard shortcuts (default true)
 }
 
 const FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
@@ -688,6 +690,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement as HTMLElement | null;
       if (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable)) return;
+      if (P.current.active === false) return;
       onMods(e);
       // e.code, because Option changes the typed character on macOS
       const alt = e.altKey && !e.metaKey && !e.ctrlKey ? ALT_TOOLS[e.code] : undefined;
@@ -769,7 +772,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         <button onClick={() => { deleteAlert(alertPop.id, alertPop.price); setAlertPop(null); }}><span>🗑 Delete alert</span></button>
         <button onClick={() => setAlertPop(null)}><span>Keep it</span></button>
       </div>}
-      <div id="instant">
+      <div id="instant" hidden={props.compact}>
         <button className="l" disabled={!canTrade} onClick={() => props.onInstant('long')} title="Open a long at market, with no stop loss or take profit">Long</button>
         <button className="s" disabled={!canTrade} onClick={() => props.onInstant('short')} title="Open a short at market, with no stop loss or take profit">Short</button>
         <label title="Margin in USD">$<input type="number" min={1} step={1} value={props.margin} onChange={e => props.setMargin(e.target.value)} /></label>
