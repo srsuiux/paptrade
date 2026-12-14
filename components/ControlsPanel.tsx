@@ -153,7 +153,7 @@ export default function ControlsPanel({ settings, setSettings, draw, sym, dec, f
         </Sec>
 
         <Sec title="Shortcuts" open={false}>
-          <div className="note">P panel · T trade panel · F full screen · C center trade · R reset view · L / S long / short · Del delete drawing · Ctrl+Z undo · Ctrl+Shift+Z redo · Ctrl+D duplicate · Esc cancel · Shift+drag measure · Shift while drawing = straight line / square · Shift while moving = one axis · Cmd/Ctrl while drawing flips the magnet · Alt+T trend · Alt+H horizontal · Alt+V vertical · Alt+F fib · drag price axis to scale · double-click axis for auto · right-click the chart for quick actions · ← → pan · + / − zoom · End jumps to the latest candle.</div>
+          <div className="note">P chart settings · F full screen · C center trade · R reset view · L / S long / short · Del delete drawing · Ctrl+Z undo · Ctrl+Shift+Z redo · Ctrl+D duplicate · Esc cancel · Shift+drag measure · Shift while drawing = straight line / square · Shift while moving = one axis · Cmd/Ctrl while drawing flips the magnet · Alt+T trend · Alt+H horizontal · Alt+V vertical · Alt+F fib · drag price axis to scale · double-click axis for auto · right-click the chart for quick actions · ← → pan · + / − zoom · End jumps to the latest candle.</div>
         </Sec>
       </div>
     </aside>

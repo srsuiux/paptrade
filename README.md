@@ -1,41 +1,179 @@
 # Paper Trader
 
-A browser app for practising crypto futures and spot trading with simulated money and live market prices. No real orders are placed and no API keys are needed.
+A browser app for practising futures trading with simulated money and live market prices. Trade crypto, index futures, gold, oil, forex and stocks on one chart screen, with no real orders and no API keys.
 
-![Futures chart with drawings and an open practice trade](assets/screenshots/futures-chart.jpg)
+**Live app: [paptrade.vercel.app](https://paptrade.vercel.app/)**
 
-## Features
+![The workspace: chart, markets watchlist, price details and the trade panel](assets/screenshots/workspace.jpg)
 
-**Chart**
-- BTC, ETH, SOL, XRP and DOGE on 1m to 1D, with candles, bars, line, area and Heikin Ashi
-- Indicators: EMA, moving average, VWAP, Bollinger Bands, RSI, MACD, Stochastic, Supertrend, volume profile, support and resistance
-- Drawing tools with TradingView-style shortcuts (hold `Shift` for straight lines)
-- Inside-candle view on 5m and 15m: bought and sold at each price, plus the live order book
-- Resizable panels, light and dark themes
+## Contents
 
-**Practice trading**
-- One-click Long and Short, quick-trade templates and market orders with leverage
-- Drag take profit and stop loss directly on the chart
-- Spot portfolio, trade history and activity log
+- [What you can do](#what-you-can-do)
+- [A tour of the screen](#a-tour-of-the-screen)
+- [Markets and data](#markets-and-data)
+- [Practice trading](#practice-trading)
+- [Charts](#charts)
+- [Price alerts](#price-alerts)
+- [Notes](#notes)
+- [Layout and settings](#layout-and-settings)
+- [Using two windows](#using-two-windows)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Getting started](#getting-started)
+- [Deploying to Vercel](#deploying-to-vercel)
+- [Built with](#built-with)
+- [Your data](#your-data)
+- [Contributing](#contributing)
+- [Disclaimer](#disclaimer)
 
-**Analysis**
-- A rules-based long/short signal and a statistical model fitted to past candles, both with test results
-- Indicator watch: records every call and scores it, without trading
-- News feed of market-moving headlines with a rough up/down sentiment reading
+## What you can do
 
-## Screenshots
+- Practise long and short trades with leverage on **31 markets**, starting from a simulated balance.
+- Watch **one market at four timeframes at once** in a 2×2 grid.
+- Draw on the chart, add indicators and drag take profit and stop loss lines.
+- Set **price alerts that play a sound** when the price crosses a level.
+- Keep a **trade journal** of rich notes with checklists, a trade plan template and a review template.
+- Show or hide every part of the screen, and use two browser windows side by side.
+
+## A tour of the screen
+
+| Area | What it holds |
+|---|---|
+| **Top toolbar** | Layout (one chart or 2×2), timeframe, chart type, price scale, indicator presets, reset view, centre on trade and chart settings |
+| **Left bar** | Drawing tools: trend lines, rays, arrows, horizontal and vertical lines, channels, Fibonacci, rectangles, brush, text, long and short position boxes, measure, alerts, magnet and lock |
+| **Chart** | Candles with volume and indicators. Your balance shows at the top right of the watchlist |
+| **Right column** | Watchlist of markets, price details, quick trades, market order and the news feed |
+| **Bottom strip** | Positions, History and Log |
+| **Dock** (bottom centre) | Alerts, Notes and Settings |
+
+## Markets and data
+
+![Gold selected in the watchlist, in the light theme](assets/screenshots/markets-gold.jpg)
+
+The watchlist groups every market, and each group folds away. Click a row to switch the chart and the practice trading to that market. You can have one market open for trading at a time, so close an open trade before switching.
+
+| Group | Markets |
+|---|---|
+| Crypto | BTC, ETH, SOL, XRP, DOGE |
+| Futures | ES, NQ, YM, RTY, ZN, ZB, 6E, 6J, 6B, ZC |
+| Metals | Gold, silver, copper, platinum |
+| Energy | WTI crude, Brent crude, natural gas |
+| Forex | EUR/USD, GBP/USD, USD/JPY, AUD/USD |
+| Stocks | AAPL, NVDA, TSLA, MSFT, AMZN |
+
+Under the list, a price panel shows the selected market's last price, change, day range, previous close and open. Drag the watchlist's left edge to resize it. It stops at 35% of the page, and at the smallest width where the text still fits.
+
+**Where the prices come from**
+
+- **Crypto** is live, from Deribit perpetuals, with Coinbase spot as a fallback.
+- **Futures, metals, energy, forex and stocks** come from Yahoo Finance's public data, through this app's own `/api/market` and `/api/quotes` routes. Prices refresh every few seconds and some markets are delayed by up to 15 minutes. The app says so under the chart and in the price panel.
+- If no live connection works, the app switches to **simulated prices** and says so.
+
+## Practice trading
+
+- **Balance:** you start with $100 of practice money. Click the golden balance at the top of the watchlist for the account details, to add practice money, or to reset the balance to $0.
+- **Long and Short:** one click at market, from the chart's quick bar or the Market order section.
+- **Quick trades:** four ready-made templates (Scalp, Standard, Swing, Runner) with a set stop distance and reward-to-risk ratio.
+- **Market order:** pick leverage (2x to 50x), margin in dollars, and a take profit and stop loss as an automatic ratio, manual prices or none.
+- **Drag to manage:** drag the take profit and stop loss lines on the chart. The liquidation price is shown for each trade.
+- **Tracking:** the Positions tab shows open trades, History shows closed ones, and Log records every action (trades, level changes, money moves, alerts).
+
+## Charts
+
+![Chart settings drawer with indicators](assets/screenshots/chart-settings.jpg)
+
+- **Timeframes:** 1m, 5m, 15m, 1h, 6h and 1D, with candles, hollow candles, bars, line, area and Heikin Ashi.
+- **Indicators:** EMA, moving average (SMA or EMA), VWAP, Bollinger Bands, RSI, MACD, Stochastic, Supertrend, volume profile, EMA cross marks, auto support and resistance, and prior day high, low and close.
+- **Scales:** auto, logarithmic and percent.
+- **Chart settings** opens as a drawer from the right. It also holds the model, signal and technicals sections, the list of drawings and alerts, PNG and CSV export.
+- **No grid lines:** the chart is kept clean. Light, dark and system themes are available.
+
+### Four timeframes at once
+
+![The same market at 1m, 5m, 15m and 1h](assets/screenshots/grid-2x2.jpg)
+
+Switch the layout to **2×2** from the toolbar or from Settings. The same market is shown at four timeframes (1m, 5m, 15m and 1h by default). Each cell has its own timeframe picker, and your choice is remembered. Drawings and alerts appear in all four cells. Trading follows the top-left cell, and only the cell you last clicked answers keyboard shortcuts.
+
+### Crypto analysis tools
+
+These work on crypto markets only, because they read Deribit and Coinbase history directly.
 
 | Model from history | Inside candle |
 |---|---|
-| ![Model analysis](assets/screenshots/model-from-history.jpg) | ![Inside candle view](assets/screenshots/inside-candle.jpg) |
+| ![Probability model fitted to past candles](assets/screenshots/model-from-history.jpg) | ![Inside-candle view with the order book](assets/screenshots/inside-candle.jpg) |
 
-| News feed | Indicator watch |
+- **Model from history:** fits a probability model to up to 15,000 past candles and tests it on candles it did not learn from. Test results are always shown.
+- **Long / Short signal:** a rules-based call with its own test results.
+- **Inside candle** (5m and 15m): the price levels where buyers and sellers traded, plus the live order book.
+
+### News feed
+
+![Market news with a rough sentiment reading](assets/screenshots/news-feed.jpg)
+
+The Feed section lists market-moving headlines from publishers' public feeds, filtered by category and by the last 3, 6 or 12 hours, each with a rough up or down sentiment reading.
+
+## Price alerts
+
+![The alerts menu with sound options](assets/screenshots/alerts.jpg)
+
+Open **Alerts** in the dock.
+
+- Type a price and press **Add alert**, or use the quick buttons for −1%, −0.5%, +0.5% and +1% from the current price.
+- You can also use the bell tool on the left bar, right-click a price on the chart and choose "Alert at", or click an existing alert line on the chart to delete it.
+- When the price crosses an alert you get a toast, a **sound** and a log entry.
+- Choose the sound (Chime, Bell, Beeps or Siren), set the volume and press Test. The sounds are generated in your browser.
+- The list shows every alert across all markets and how far each is from the current price. Alerts on markets other than the open one are checked every 10 seconds.
+
+Browsers only allow sound after you have clicked something on the page, and alerts only fire while the page is open.
+
+## Notes
+
+![A trade plan note in the split pane, next to the chart](assets/screenshots/notes.jpg)
+
+**Notes** in the dock opens a pane on the left half of the chart area, and the chart makes room beside it. Drag the divider to resize it.
+
+- **Many notes:** a list of past notes sorted by last edit, with search. Delete a note from the list or from the page, and undo for a few seconds if you change your mind.
+- **New note:** start from a blank page, a **Trade plan** (setup, why now, entry, stop, target, risk, a checklist and "I am wrong if") or a **Trade review** (what happened, what went well, mistakes, lesson).
+- **Block editor:** type `/` for a menu of blocks, or use shortcuts such as `[] ` for a to-do, `# ` for a heading and `- ` for a bullet. It supports headings, to-do checkboxes, bullet and numbered lists, quotes, dividers, code blocks, bold, italic, strikethrough and highlight.
+- Notes are general and are not tied to a market. They save as you type.
+
+## Layout and settings
+
+![The Settings menu with the View section](assets/screenshots/settings.jpg)
+
+**Settings** in the dock is the master switch for the screen.
+
+- **Charts:** one chart or the 2×2 grid.
+- **View:** show or hide the markets list, price details, trade and news, positions strip, drawing tools and notes.
+- **Reset layout** puts everything back to the default.
+- **Appearance:** Light, Dark (matt black) or System.
+- **Full screen.**
+
+Panel sizes and the open or closed state of sections are remembered.
+
+## Using two windows
+
+You can open the app in two browser windows or tabs, for example on two screens.
+
+- **Shared between windows:** your account and trades, drawings, alerts and notes. A change in one window appears in the other.
+- **Separate in each window:** the layout, the 2×2 grid, which panels are shown and the chart settings, so one window cannot overwrite the other's layout. A new window starts from the last layout you chose.
+- If both windows are open on the same market, an alert may sound in both. Editing the same note in two windows at the same moment will conflict.
+
+## Keyboard shortcuts
+
+| Key | Action |
 |---|---|
-| ![News feed with sentiment](assets/screenshots/news-feed.jpg) | ![Indicator watch results](assets/screenshots/indicator-watch.jpg) |
+| `P` | Chart settings |
+| `F` | Full screen |
+| `C` | Centre on your trade |
+| `R` | Reset the chart view |
+| `L` / `S` | Open a long or a short |
+| `Esc` | Close the open drawer or exit full screen |
+| `Alt+T`, `Alt+H`, `Alt+V`, `Alt+F` | Trend line, horizontal line, vertical line, Fibonacci |
+| `Shift` while drawing | Straight lines |
+| `Shift` + drag | Measure |
+| `Del`, `Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+D` | Delete, undo, redo and duplicate a drawing |
 
-| Portfolio |
-|---|
-| ![Spot portfolio](assets/screenshots/portfolio.jpg) |
+Shortcuts are ignored while you type in a note or a text box.
 
 ## Getting started
 
@@ -50,17 +188,36 @@ npm run dev
 
 Open http://localhost:3000.
 
+Other commands:
+
+```bash
+npx tsc --noEmit -p .   # type check
+npm run build           # production build
+```
+
+## Deploying to Vercel
+
+The live app runs on Vercel. To host your own copy:
+
+1. Push the repository to GitHub.
+2. In Vercel, choose **Add New → Project** and import the repository.
+3. Keep the detected Next.js settings and deploy. No environment variables are needed.
+
+Each push to `main` redeploys the site. The `/api/market`, `/api/quotes` and `/api/news` routes run as serverless functions, which is how the app reads Yahoo Finance and news feeds that browsers cannot fetch directly.
+
 ## Built with
 
-Next.js, React, TypeScript and an HTML canvas chart. Market data comes from the public Deribit and Coinbase APIs, and headlines from publishers' public feeds.
+Next.js, React, TypeScript, an HTML canvas chart and the TipTap editor for notes. Market data comes from the public Deribit, Coinbase and Yahoo Finance APIs, and headlines from publishers' public feeds.
 
 ```
-app/          pages, styles and the news API route
-components/   user interface
-lib/          market data, indicators, models and storage
+app/          pages, styles and the API routes (news, market, quotes)
+components/   user interface: chart, grid, watchlist, notes, alerts, dock
+lib/          market data, indicators, models, alerts, notes and storage
 ```
 
-Your balance, trades and drawings are stored in your own browser.
+## Your data
+
+Everything is stored in your own browser (`localStorage`), and nothing is sent to a server except the requests for prices and news. That covers your balance and trades, drawings, alerts, notes, layout and settings. Clearing your browser data removes them.
 
 ## Contributing
 
@@ -68,4 +225,4 @@ See [git-skills.md](git-skills.md) for branch, commit and pull request conventio
 
 ## Disclaimer
 
-This is a learning tool, not financial advice. The signals, model and news sentiment have no proven ability to predict prices.
+This is a learning tool, not financial advice. All money is simulated and nothing places a real order. The signals, model and news sentiment have no proven ability to predict prices. Prices for non-crypto markets can be delayed.
