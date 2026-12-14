@@ -1,4 +1,5 @@
 'use client';
+import Logo from './Logo';
 import { useEffect, useRef, useState } from 'react';
 import Onboarding from './Onboarding';
 import ThemeFab from './ThemeFab';
@@ -58,7 +59,7 @@ export default function Landing() {
     <div id="landing" ref={root}>
       <header className="lnav">
         <div className="lnavin">
-          <a className="lbrand" href="#home" onClick={jump('home')}><span className="logo">P</span> Practice Trading</a>
+          <a className="lbrand" href="#home" onClick={jump('home')}><Logo size={22} /> paptrade</a>
           <nav aria-label="Page">
             <a href="#features" onClick={jump('features')}>Features</a>
             <a href="#how" onClick={jump('how')}>How it works</a>
@@ -131,7 +132,7 @@ export default function Landing() {
       <footer className="lfoot">
         <div className="lfootin">
           <div className="fcol brandcol">
-            <span className="lbrand"><span className="logo">P</span> Practice Trading</span>
+            <span className="lbrand"><Logo size={22} /> paptrade</span>
             <p>Practise futures trading with simulated money and real market prices.</p>
           </div>
           <div className="fcol"><h5>Product</h5><a href="#features" onClick={jump('features')}>Features</a><a href="#how" onClick={jump('how')}>How it works</a></div>

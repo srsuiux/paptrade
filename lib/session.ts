@@ -19,3 +19,11 @@ export function readSessionName(cookie: string | undefined): string | null {
   if (!cookie) return null;
   try { return cleanName(decodeURIComponent(cookie)); } catch { return null; }
 }
+
+/** Erase everything this app keeps in the browser (balance, trades, logs, notes, drawings, alerts, settings, watch data, added markets, tour) and sign out. Cannot be undone. */
+export function wipeAccount() {
+  for (const store of [localStorage, sessionStorage]) {
+    try { Object.keys(store).filter(k => k.startsWith('papertrader.')).forEach(k => store.removeItem(k)); } catch { /* ignore */ }
+  }
+  endSession();
+}

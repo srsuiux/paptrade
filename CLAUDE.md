@@ -1,4 +1,4 @@
-# Paper Trader
+# paptrade
 
 A practice futures trading app (Next.js, React, TypeScript, canvas chart). All money is simulated and nothing places a real order.
 

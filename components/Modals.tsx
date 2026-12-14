@@ -6,6 +6,7 @@ import { fmt, sgn, usd } from '@/lib/format';
 import { useAccount, useSpot } from '@/lib/hooks';
 import type { SpotPrices } from '@/lib/spot';
 import type { AccountStore } from '@/lib/store';
+import ConfirmModal from './ConfirmModal';
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
@@ -19,14 +20,15 @@ const cents = (n: number) => Math.floor(Math.max(0, n) * 100) / 100;
 /* ---------------- add paper money ---------------- */
 const ADD_OPTS: [number, string][] = [[100, '100'], [500, '500'], [1e3, '1K'], [1e5, '100K'], [1e6, '1M'], [1e9, '1B']];
 export function AddFundsModal({ store, onClose }: { store: AccountStore; onClose: () => void }) {
-  const acct = useAccount(store);
+  const acct = useAccount(store), [reset, setReset] = useState(false);
   return (
     <Modal title="Add practice money" onClose={onClose}>
       <div className="note" style={{ marginTop: 0 }}>Free practice money, added to your futures wallet ({usd(acct.wallet)} now). You can move it to Investments afterwards.</div>
       <div className="addopts">
         {ADD_OPTS.map(([v, label]) => <button key={v} onClick={() => { if (store.addFunds(v)) onClose(); }}><b>+${label}</b><small>to futures wallet</small></button>)}
       </div>
-      <button className="mini wide dnbtn" onClick={() => { if (window.confirm('Reset your balance to $0? Open positions and holdings are removed.')) { store.resetBalance(); onClose(); } }}>Reset balance to $0</button>
+      <button className="mini wide dnbtn" onClick={() => setReset(true)}>Reset balance to $0</button>
+      {reset && <ConfirmModal title="Reset balance to $0?" body="Your open positions and holdings will be removed. This cannot be undone." confirm="Reset balance" danger onCancel={() => setReset(false)} onConfirm={() => { store.resetBalance(); onClose(); }} />}
     </Modal>
   );
 }

@@ -1,10 +1,11 @@
 'use client';
+import type { ReactNode } from 'react';
 import { TOOLS, type ToolId } from '@/lib/drawings';
 import { useDraw } from '@/lib/hooks';
 import type { DrawStore } from '@/lib/drawStore';
 import Icon from './Icon';
 
-export default function DrawToolbar({ draw, sym, onSnapshot }: { draw: DrawStore; sym: string; onSnapshot: () => void }) {
+export default function DrawToolbar({ draw, sym, onSnapshot, children }: { draw: DrawStore; sym: string; onSnapshot: () => void; children?: ReactNode }) {
   useDraw(draw);
   let lastGroup = 0;
   const count = draw.forSym(sym).length;
@@ -28,6 +29,7 @@ export default function DrawToolbar({ draw, sym, onSnapshot }: { draw: DrawStore
       <button className="db" title="Remove all drawings on this symbol" disabled={!count} onClick={() => draw.clearSym(sym)}><Icon n="trash" /></button>
       <div className="dbsep" />
       <button className="db" title="Save chart as PNG" onClick={onSnapshot}><Icon n="camera" /></button>
+      {children}
     </div>
   );
 }

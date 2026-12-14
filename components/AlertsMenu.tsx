@@ -6,13 +6,16 @@ import { fmt } from '@/lib/format';
 import { loadSound, playSound, saveSound, SOUNDS, type SoundKind, type SoundPrefs } from '@/lib/alertSound';
 import type { MarketFeed } from '@/lib/market';
 import type { AccountStore } from '@/lib/store';
+import Icon from './Icon';
+import { usePopPos } from './usePopPos';
 
-/** Dock button: add price alerts for the open market, see every alert, and choose the alert sound. */
+/** Toolbar icon: add price alerts for the open market, see every alert, and choose the alert sound. */
 export default function AlertsMenu({ feed, draw, store }: { feed: MarketFeed; draw: DrawStore; store: AccountStore }) {
   const [open, setOpen] = useState(false);
   const [val, setVal] = useState('');
   const [snd, setSnd] = useState<SoundPrefs>({ on: true, kind: 'chime', vol: 0.6 });
   const box = useRef<HTMLDivElement>(null);
+  const pos = usePopPos(box, open);
   useEffect(() => { setSnd(loadSound()); }, []);
   useEffect(() => {
     if (!open) return;
@@ -37,10 +40,10 @@ export default function AlertsMenu({ feed, draw, store }: { feed: MarketFeed; dr
 
   return (
     <div className="setwrap" ref={box}>
-      <button className={'dbtn' + (open ? ' act' : '')} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(v => !v)} title="Price alerts">
-        🔔 <span>Alerts</span>{all.length > 0 && <b className="abadge">{all.length}</b>}
+      <button className={'ibtn' + (open ? ' act' : '')} aria-haspopup="dialog" aria-expanded={open} aria-label="Price alerts" onClick={() => setOpen(v => !v)} title="Price alerts">
+        <Icon n="alert" size={17} />{all.length > 0 && <b className="abadge">{all.length}</b>}
       </button>
-      {open && <div className="setpop alertpop" role="dialog" aria-label="Price alerts">
+      {open && <div className="setpop alertpop" role="dialog" aria-label="Price alerts" style={pos}>
         <div className="ahead"><b>Price alerts</b><small>{fs.sym} now {cur != null ? fmt(cur, dec) : '—'}</small></div>
         <form className="aadd" onSubmit={e => { e.preventDefault(); add(parseFloat(val)); }}>
           <input value={val} onChange={e => setVal(e.target.value)} inputMode="decimal" placeholder={cur != null ? `Price, e.g. ${fmt(cur * 1.005, dec)}` : 'Price'} aria-label={`Alert price for ${fs.sym}`} />

@@ -10,7 +10,7 @@ const STEPS: Step[] = [
   { sel: '#drawbar', title: 'Drawing tools', body: 'Mark levels and trends: lines, rays, Fibonacci, boxes and text. They are saved for you.', side: 'right' },
   { sel: '#orderdock', title: 'Place a practice trade', body: 'Choose leverage and margin, then press Long if you expect the price to rise, or Short if you expect it to fall. Set a stop loss so a bad trade has a limit. Remember that more leverage means a faster loss.', side: 'left' },
   { sel: '#bottom', title: 'Your trades', body: 'Open positions, your history and a log of everything you did. Review these after each session. This is where you learn.', side: 'top' },
-  { sel: '#dock', title: 'Alerts, notes and settings', body: 'Alerts play a sound when a price is reached. Notes is for your trade plan and review. Settings shows or hides parts of the screen, switches to the 2×2 four-timeframe view, and can replay this tour.', side: 'top' },
+  { sel: '#tbicons', title: 'Alerts, notes and settings', body: 'Alerts play a sound when a price is reached. Notes is for your trade plan and review. Settings shows or hides parts of the screen, switches to the 2×2 four-timeframe view, and can replay this tour.', side: 'right' },
   { title: 'You are ready', body: 'Try this: write a short plan in Notes, open a small trade with a stop loss, then check the result in History. Everything here is practice, and no real order is ever placed.', side: 'center' },
 ];
 const KEY = 'papertrader.tour.v1';
@@ -89,14 +89,14 @@ export default function Tour() {
     <div className="tour" role="dialog" aria-modal="true" aria-label="Getting started tour">
       <div className="tourshade" onClick={e => e.stopPropagation()} style={box ? { left: box.x, top: box.y, width: box.w, height: box.h } : { left: '50%', top: '50%', width: 0, height: 0 }} />
       <div className="tourcard" ref={card} style={{ left: pos.left, top: pos.top }}>
-        <div className="tourstep">Step {i + 1} of {STEPS.length}</div>
-        <h3>{s.title}</h3>
-        <p>{s.body}</p>
+        <div className="tourstep" key={"s" + i}>Step {i + 1} of {STEPS.length}</div>
+        <h3 key={"h" + i}>{s.title}</h3>
+        <p key={"p" + i}>{s.body}</p>
         <div className="touract">
-          <button className="lghost" onClick={finish}>{last ? 'Close' : 'Skip'}</button>
+          {!last && <button className="lghost" onClick={finish}>Skip</button>}
           <span className="tourdots" aria-hidden="true">{STEPS.map((_, n) => <i key={n} className={n === i ? 'on' : ''} />)}</span>
           {i > 0 && <button className="lghost" onClick={() => setI(i - 1)}>Back</button>}
-          <button className="lgo sm" onClick={() => (last ? finish() : setI(i + 1))} autoFocus>{last ? 'Start practising' : 'Next'}</button>
+          <button key={last ? "go" : "next"} className="lgo sm" onClick={() => (last ? finish() : setI(i + 1))} autoFocus>{last ? 'Start practising' : 'Next'}</button>
         </div>
       </div>
     </div>

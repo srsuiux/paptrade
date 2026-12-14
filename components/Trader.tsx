@@ -10,6 +10,7 @@ import { AddFundsModal } from './Modals';
 import OrderPanel from './OrderPanel';
 import PositionsPanel from './PositionsPanel';
 import PropsBar from './PropsBar';
+import Logo from './Logo';
 import Resizer from './Resizer';
 import Watchlist from './Watchlist';
 import NotesPane from './NotesPane';
@@ -77,7 +78,7 @@ export default function Trader({ user }: { user: string }) {
 
   useEffect(() => watch.resume(), []);   // a running indicator watch carries on across reloads
   const price = feed.mkt.price;
-  useEffect(() => { if (price != null) document.title = `${fmt(price, 0)} · ${feed.fs.sym} Practice Trading`; });
+  useEffect(() => { if (price != null) document.title = `${fmt(price, 0)} · ${feed.fs.sym} paptrade`; });
 
   /* ---------- actions ---------- */
   function open(side: Side, tpl?: Template, explicit?: { tp: number | null; sl: number | null }) {
@@ -126,22 +127,18 @@ export default function Trader({ user }: { user: string }) {
   return (
     <ServicesCtx.Provider value={svc}>
       <div id="app" className={(st.panel ? '' : 'nopanel ') + Object.entries(vw).filter(([, on]) => !on).map(([k]) => 'hide-' + k + ' ').join('') + (full ? 'full' : '')}>
-        <TopBar feed={feed} acct={acct} store={store} draw={draw} themePref={themePref}
-          onAdd={() => setModal({ kind: 'add' })}
-          notesOpen={notesOpen} onNotes={() => setNotesOpen(v => !v)}
-          view={vw} onView={k => setVw(v => ({ ...v, [k]: !v[k] }))} layout={layout} onLayout={setLayout}
-          onResetView={() => { setVw(DEFAULT_VIEW); setLayout('single'); setNotesOpen(false); }}
-          full={full} onFull={toggleFull}
-          user={user} onSignOut={() => { endSession(); router.replace('/'); }} />
+        <header id="top">
+          <span className="brandmark"><Logo size={24} /><b>paptrade</b></span>
+          <div className="seg" role="group" aria-label="Chart layout">
+            <button className={layout === 'single' ? 'on' : ''} title="One chart" onClick={() => setLayout('single')}>One chart</button>
+            <button className={layout === 'grid' ? 'on' : ''} title="Four timeframes at once (2×2)" onClick={() => setLayout('grid')}>4 charts</button>
+          </div>
+        </header>
 
         {view === 'futures' ? (
           <main id="body">
             <section id="left">
               <div id="toolbar">
-                <div className="seg" role="group" aria-label="Chart layout">
-                  <button className={layout === 'single' ? 'on' : ''} title="One chart" onClick={() => setLayout('single')}>▢</button>
-                  <button className={layout === 'grid' ? 'on' : ''} title="Four timeframes at once (2×2)" onClick={() => setLayout('grid')}>▦</button>
-                </div>
                 {layout === 'single' && <select className="tbsel" value={feed.tf.k} title="Timeframe" aria-label="Timeframe" onChange={e => { const t = TFS.find(v => v.k === e.target.value); if (t) feed.setTf(t); }}>{TFS.map(t => <option key={t.k} value={t.k}>{t.k}</option>)}</select>}
                 <div className="sep" />
                 <select className="tbsel" value={st.type} onChange={e => setSettings({ type: e.target.value as ChartSettings['type'] })} title="Chart type">{CHART_TYPES.map(t => <option key={t.k} value={t.k}>{t.label}</option>)}</select>
@@ -164,7 +161,15 @@ export default function Trader({ user }: { user: string }) {
               <div id="chartRow">
                 {notesOpen && <NotesPane onClose={() => setNotesOpen(false)} />}
                 {notesOpen && <Resizer target="notes" cssVar="--notes-w" min={320} max={1400} label="Drag to resize the notes" />}
-                <DrawToolbar draw={draw} sym={feed.fs.sym} onSnapshot={() => chart.current?.snapshot()} />
+                <DrawToolbar draw={draw} sym={feed.fs.sym} onSnapshot={() => chart.current?.snapshot()}>
+                  <TopBar feed={feed} acct={acct} store={store} draw={draw} themePref={themePref}
+          onAdd={() => setModal({ kind: 'add' })}
+          notesOpen={notesOpen} onNotes={() => setNotesOpen(v => !v)}
+          view={vw} onView={k => setVw(v => ({ ...v, [k]: !v[k] }))} layout={layout} onLayout={setLayout}
+          onResetView={() => { setVw(DEFAULT_VIEW); setLayout('single'); setNotesOpen(false); }}
+          full={full} onFull={toggleFull}
+          user={user} onSignOut={() => { endSession(); router.replace('/'); }} />
+                </DrawToolbar>
                 {layout === 'grid' ? (
                   <ChartGrid feed={feed} store={store} draw={draw} positions={acct.positions} history={acct.history} settings={st} setSettings={setSettings} theme={theme}
                     leverage={lev} setLev={setLev} margin={margin} setMargin={setMargin} onInstant={side => open(side, undefined, { tp: null, sl: null })}

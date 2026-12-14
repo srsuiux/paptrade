@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import Trader from '@/components/Trader';
 import { SESSION_COOKIE, readSessionName } from '@/lib/session';
 
-export const metadata: Metadata = { title: 'Practice Trading' };
+export const metadata: Metadata = { title: 'paptrade' };
 
 /** The trading screen. Without a session the visitor is sent back to the landing page to pick a name. */
 export default async function PracticeTrade() {

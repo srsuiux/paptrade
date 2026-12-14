@@ -1,4 +1,4 @@
-# Paper Trader
+# paptrade
 
 A browser app for practising futures trading with simulated money and live market prices. Trade crypto, index futures, gold, oil, forex and stocks on one chart screen, with no real orders and no API keys.
 

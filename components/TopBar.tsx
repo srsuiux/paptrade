@@ -7,6 +7,10 @@ import type { Account } from '@/lib/types';
 import type { DrawStore } from '@/lib/drawStore';
 import AlertsMenu from './AlertsMenu';
 import { TOUR_EVENT } from './Tour';
+import ConfirmModal from './ConfirmModal';
+import { wipeAccount } from '@/lib/session';
+import Icon from './Icon';
+import { usePopPos } from './usePopPos';
 
 export interface ViewState { list: boolean; info: boolean; trade: boolean; positions: boolean; tools: boolean }
 export const DEFAULT_VIEW: ViewState = { list: true, info: true, trade: true, positions: true, tools: true };
@@ -21,11 +25,12 @@ type Props = {
   user: string; onSignOut: () => void;
 };
 
-/** The one navigation bar: a floating dock at the bottom of the page. Everything generic lives in Settings. */
+/** Notes, alerts and settings as icons at the end of the chart toolbar. Each popover opens right under its icon. */
 export default function TopBar({ feed, acct, store, draw, themePref, onAdd, notesOpen, onNotes, view, onView, onResetView, layout, onLayout, full, onFull, user, onSignOut }: Props) {
   const fs = feed.fs;
-  const [setOpen, setSetOpen] = useState(false);
+  const [setOpen, setSetOpen] = useState(false), [wipe, setWipe] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const pos = usePopPos(box, setOpen);
   useEffect(() => {
     if (!setOpen) return;
     const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setSetOpen(false); };
@@ -35,12 +40,23 @@ export default function TopBar({ feed, acct, store, draw, themePref, onAdd, note
   }, [setOpen]);
 
   return (
-    <nav id="dock" aria-label="Main">
+    <nav id="tbicons" aria-label="Notes, alerts and settings">
+      {wipe && <ConfirmModal danger phrase="RESET" title="Reset your account?" confirm="Erase everything"
+        body="This permanently erases all data for this account on this device. It cannot be undone and cannot be recovered."
+        onCancel={() => setWipe(false)} onConfirm={() => { wipeAccount(); window.location.replace('/'); }}>
+        <ul className="cfmlist">
+          <li>Your balance, open positions and trade history</li>
+          <li>The activity log and every note you wrote</li>
+          <li>Drawings, price alerts and the watch session</li>
+          <li>Coins and stocks you added, layout and settings</li>
+          <li>Your username and sign-in. You will return to the start page.</li>
+        </ul>
+      </ConfirmModal>}
       <AlertsMenu feed={feed} draw={draw} store={store} />
-      <button className={'dbtn' + (notesOpen ? ' act' : '')} onClick={onNotes} title="Notes">📝 <span>Notes</span></button>
+      <button className={'ibtn' + (notesOpen ? ' act' : '')} onClick={onNotes} title="Notes" aria-label="Notes" aria-pressed={notesOpen}><Icon n="notes" size={17} /></button>
       <div className="setwrap" ref={box}>
-        <button className={'dbtn' + (setOpen ? ' act' : '')} aria-haspopup="dialog" aria-expanded={setOpen} onClick={() => setSetOpen(v => !v)} title="Settings">⚙ <span>Settings</span></button>
-        {setOpen && <div className="setpop" role="dialog" aria-label="Settings">
+        <button className={'ibtn' + (setOpen ? ' act' : '')} aria-haspopup="dialog" aria-expanded={setOpen} onClick={() => setSetOpen(v => !v)} title="Settings" aria-label="Settings"><Icon n="gear" size={17} /></button>
+        {setOpen && <div className="setpop" role="dialog" aria-label="Settings" style={pos}>
           <div className="sgroup">View</div>
           <div className="srow"><label>Charts</label>
             <div className="seg"><button className={layout === 'single' ? 'on' : ''} onClick={() => onLayout('single')}>One</button><button className={layout === 'grid' ? 'on' : ''} onClick={() => onLayout('grid')}>2×2</button></div></div>
@@ -57,6 +73,7 @@ export default function TopBar({ feed, acct, store, draw, themePref, onAdd, note
           <div className="sgroup">Account</div>
           <div className="srow"><span>Practising as</span><b>{user}</b></div>
           <button className="srow sbtn" onClick={onSignOut}><span>Sign out</span></button>
+          <button className="srow sbtn dngr" onClick={() => { setSetOpen(false); setWipe(true); }}><span>Reset account…</span></button>
           <div className="note" style={{ padding: '2px 10px 6px', fontSize: 11, color: 'var(--muted)' }}>Your balance, trades and notes stay on this device.</div>
         </div>}
       </div>
