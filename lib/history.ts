@@ -34,7 +34,7 @@ async function collect(page: Page, ms: number, size: number, onProgress: (n: num
 /** Futures candles from Deribit, or Coinbase spot if that is unreachable (same order as the chart's feed). */
 export async function loadHistory(fs: FutSym, tf: Tf, onProgress: (n: number) => void = () => {}, want = HISTORY): Promise<{ candles: Candle[]; source: string }> {
   const ms = tf.sec * 1000;
-  try {
+  if (fs.deribit) try {
     const candles = await collect(async (from, to) => {
       const d = (await getJson(`https://www.deribit.com/api/v2/public/get_tradingview_chart_data?instrument_name=${fs.deribit}&start_timestamp=${from}&end_timestamp=${to}&resolution=${tf.dres}`)).result;
       return (d?.ticks ?? []).map((t: number, i: number) => ({ t, o: d.open[i], h: d.high[i], l: d.low[i], c: d.close[i], v: d.volume[i] }));

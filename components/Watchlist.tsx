@@ -8,6 +8,8 @@ import type { AccountStore } from '@/lib/store';
 import type { DrawStore } from '@/lib/drawStore';
 import { usePersisted } from '@/lib/persist';
 import BalanceMenu from './BalanceMenu';
+import AddCoinModal from './AddCoinModal';
+import { customQuotes, onCustomChange, removeCoin } from '@/lib/customCoins';
 
 type Q = { price: number; prev: number };
 const ysym = (f: (typeof FUT_SYMS)[number]) => f.yahoo ?? f.coinbase;   // crypto rows borrow Yahoo's BTC-USD style names for the list
@@ -15,25 +17,28 @@ const ysym = (f: (typeof FUT_SYMS)[number]) => f.yahoo ?? f.coinbase;   // crypt
 /** TradingView-style symbol list on the right of the chart, grouped by market. */
 export default function Watchlist({ feed, acct, store, draw, onAdd, onSymbol, children }: { children?: ReactNode; feed: MarketFeed; acct: Account; store: AccountStore; draw: DrawStore; onAdd: () => void; onSymbol: (s: string) => void }) {
   const [quotes, setQuotes] = useState<Record<string, Q>>({});
+  const [ver, setVer] = useState(0);   // bumps when coins are added or removed
+  const [adding, setAdding] = useState<'Crypto' | 'Stocks' | null>(null);
+  useEffect(() => { setVer(v => v + 1); return onCustomChange(() => setVer(v => v + 1)); }, []);   // saved coins are restored on the client, so draw them after mount
   const [shut, setShut] = usePersisted<Partial<Record<Category, boolean>>>('watch.shut', {});
 
   useEffect(() => {
     let alive = true;
     const load = async () => {
       try {
-        const r = await fetch('/api/quotes?symbols=' + encodeURIComponent(FUT_SYMS.map(ysym).join(',')));
-        const d = await r.json(); if (!alive) return; setQuotes(d);
+        const r = await fetch('/api/quotes?symbols=' + encodeURIComponent(FUT_SYMS.filter(f => !f.custom || f.yahoo).map(ysym).join(',')));
+        const d = { ...(await r.json()), ...(await customQuotes()) }; if (!alive) return; setQuotes(d);
         // alerts on markets that are not open on the chart are checked from these prices
         for (const f of FUT_SYMS) { const y = d[ysym(f)]; if (y && f.sym !== feed.fs.sym && draw.alerts.some(a => a.sym === f.sym)) draw.checkAlerts(f.sym, y.price); }
       } catch { /* keep the last numbers */ }
     };
     load(); const t = setInterval(load, 10000);
     return () => { alive = false; clearInterval(t); };
-  }, []);
+  }, [ver]);
 
   const groups = useMemo(() => {
     return CATEGORIES.map(cat => ({ cat, rows: FUT_SYMS.filter(f => f.cat === cat) })).filter(g => g.rows.length);
-  }, []);
+  }, [ver]);
 
   const sgn = (v: number, d: number) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
   const root = useRef<HTMLElement>(null);
@@ -61,6 +66,7 @@ export default function Watchlist({ feed, acct, store, draw, onAdd, onSymbol, ch
   };
 
   return (
+    <>
     <aside id="watchlist" ref={root} aria-label="Markets">
       <div className="wlgrip" role="separator" aria-orientation="vertical" aria-label="Drag to resize the watchlist" title="Drag to resize · double-click to reset" tabIndex={0}
         onPointerDown={drag} onDoubleClick={() => setW(null)} onKeyDown={nudge} />
@@ -71,7 +77,10 @@ export default function Watchlist({ feed, acct, store, draw, onAdd, onSymbol, ch
           const closed = shut[cat];
           return (
             <section key={cat}>
-              <button className="wlcat" aria-expanded={!closed} onClick={() => setShut(s => ({ ...s, [cat]: !s[cat] }))}><i>{closed ? '›' : '⌄'}</i>{cat}</button>
+              <div className="wlcathead">
+                <button className="wlcat" aria-expanded={!closed} onClick={() => setShut(s => ({ ...s, [cat]: !s[cat] }))}><i>{closed ? '›' : '⌄'}</i>{cat}</button>
+                {(cat === 'Crypto' || cat === 'Stocks') && <button className="wladd" title={cat === 'Crypto' ? 'Add a Coinbase coin' : 'Add a stock'} aria-label={cat === 'Crypto' ? 'Add a coin' : 'Add a stock'} onClick={() => setAdding(cat)}>+</button>}
+              </div>
               {!closed && rows.map(f => {
                 const live = f.sym === feed.fs.sym, y = quotes[ysym(f)];
                 const price = live && feed.mkt.price != null ? feed.mkt.price : y?.price ?? null;
@@ -80,7 +89,7 @@ export default function Watchlist({ feed, acct, store, draw, onAdd, onSymbol, ch
                 const open = acct.positions.some(x => x.sym === f.sym), tone = pct == null ? '' : pct >= 0 ? 'up' : 'dn';
                 return (
                   <button key={f.sym} className={'wlrow' + (live ? ' on' : '')} onClick={() => onSymbol(f.sym)} title={f.name}>
-                    <span className="wlsym"><i className="wlico" style={{ background: f.color }}>{f.sym[0]}</i><b>{f.sym}</b>{open && <i className="odot" />}</span>
+                    <span className="wlsym"><i className="wlico" style={{ background: f.color }}>{f.sym[0]}</i><b>{f.sym}</b>{open && <i className="odot" />}{f.custom && !live && !open && <span className="wlx" role="button" tabIndex={0} title={`Remove ${f.sym}`} aria-label={`Remove ${f.sym}`} onClick={e => { e.stopPropagation(); removeCoin(f.sym); }} onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); removeCoin(f.sym); } }}>×</span>}</span>
                     <span className="wlpx">{price != null ? fmt(price, f.dec) : '—'}</span>
                     <span className={'wlch ' + tone}>{abs != null ? sgn(abs, Math.min(f.dec, 4)) : ''}</span>
                     <span className={'wlch ' + tone}>{pct != null ? sgn(pct, 2) + '%' : ''}</span>
@@ -96,6 +105,8 @@ export default function Watchlist({ feed, acct, store, draw, onAdd, onSymbol, ch
         {children}
       </div>
     </aside>
+    {adding && <AddCoinModal kind={adding} quotes={quotes} active={feed.fs.sym} onClose={() => setAdding(null)} onPick={sym => { setShut(x => ({ ...x, [adding]: false })); onSymbol(sym); }} />}
+    </>
   );
 }
 

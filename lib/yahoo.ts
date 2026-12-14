@@ -39,3 +39,25 @@ export async function candles(symbol: string, sec: number) {
   }
   return out;
 }
+
+/** Does this ticker exist? Returns what the add-a-stock box needs, or null. Only stocks and ETFs. */
+export async function lookup(symbol: string) {
+  try {
+    const m = (await chart(symbol, '1d', '5d', 30000)).meta;
+    const type = String(m.instrumentType ?? '');
+    if (type !== 'EQUITY' && type !== 'ETF') return { error: `${symbol} is a ${type.toLowerCase() || 'different kind of'} market, not a stock or ETF.` };
+    if (m.currency !== 'USD') return { error: `${symbol} trades in ${m.currency ?? 'another currency'}. Only US dollar stocks can be added.` };
+    const price = Number(m.regularMarketPrice);
+    if (!(price > 0)) return { error: `No price for ${symbol} yet.` };
+    return { sym: symbol, name: String(m.longName || m.shortName || symbol), price, exchange: String(m.fullExchangeName ?? m.exchangeName ?? '') };
+  } catch { return null; }
+}
+
+/** Search tickers and company names (stocks and ETFs only). */
+export async function search(q: string) {
+  const r = await fetch(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=12&newsCount=0&listsCount=0`, { headers: UA, cache: 'no-store' });
+  if (!r.ok) throw new Error('yahoo ' + r.status);
+  const list: any[] = (await r.json())?.quotes ?? [];
+  return list.filter(x => (x.quoteType === 'EQUITY' || x.quoteType === 'ETF') && /^[A-Z0-9.\-]{1,10}$/.test(x.symbol ?? ''))
+    .map(x => ({ symbol: x.symbol as string, name: String(x.longname || x.shortname || x.symbol), exchange: String(x.exchDisp || x.exchange || '') }));
+}

@@ -156,7 +156,7 @@ export class MarketFeed {
     this.provider?.close(); this.provider = null;
     const fs = this.fs, tf = this.tf;
     this.mode = 'connecting'; this.daily = []; this.candles = []; this.mkt = emptyMkt(); this.bump(true); this.tickers.forEach(t => t());
-    for (const p of fs.yahoo ? [yahoo(fs)] : [deribit(fs), coinbase(fs)]) {
+    for (const p of fs.yahoo ? [yahoo(fs)] : fs.deribit ? [deribit(fs), coinbase(fs)] : [coinbase(fs)]) {
       try {
         this.setStatus('', `Connecting to ${p.name}…`);
         const h = await withTimeout(p.history(tf), 7000);

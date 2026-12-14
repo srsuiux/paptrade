@@ -9,7 +9,7 @@ export interface FutSym {
   sym: string; name: string; dec: number; qtyDec: number;
   deribit: string; linear: boolean;   // linear = contract amount is in coins, inverse = amount is in USD
   coinbase: string; demoBase: number; color: string;
-  cat: Category; yahoo?: string;     // non-crypto markets come from Yahoo Finance (delayed), crypto from Deribit / Coinbase
+  cat: Category; yahoo?: string; custom?: boolean;     // non-crypto markets come from Yahoo Finance (delayed), crypto from Deribit / Coinbase
 }
 export type Category = 'Crypto' | 'Futures' | 'Metals' | 'Energy' | 'Forex' | 'Stocks';
 export const CATEGORIES: Category[] = ['Crypto', 'Futures', 'Metals', 'Energy', 'Forex', 'Stocks'];
