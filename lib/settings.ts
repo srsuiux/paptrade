@@ -21,7 +21,7 @@ export const DEFAULT_SETTINGS: ChartSettings = {
   show: { ema: true, ma: true, vwap: false, bb: false, vol: true, rsi: true, macd: false, st: false, stoch: false, vp: false, pdl: false, sr: false, cross: false, signal: false, model: false },
   p: DEFAULT_PARAMS,
   overlay: { positions: true, zones: true, liq: true, markers: true, priceLine: true, countdown: true, legend: true, alerts: true },
-  panel: true, tools: true,
+  panel: false, tools: true,
 };
 
 type Show = ChartSettings['show'];

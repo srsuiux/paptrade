@@ -20,7 +20,7 @@ export default function PropsBar({ draw, onTrade }: { draw: DrawStore; onTrade: 
         {d.type !== 'text' && <select value={d.dash} onChange={e => draw.patch(d.id, { dash: e.target.value as Dash })} title="Line style"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select>}
         {!noFill && <input type="range" min={0} max={0.5} step={0.02} value={d.fill} onChange={e => draw.patch(d.id, { fill: +e.target.value })} title="Fill opacity" />}
       </>}
-      {isPos && <button className="mini accent" title="Open a real paper trade at market using this box's TP and SL"
+      {isPos && <button className="mini accent" title="Open a practice trade at market using this box's TP and SL"
         onClick={() => onTrade(d.type === 'longpos' ? 'long' : 'short', d.pts[0].p, d.pts[1].p, d.pts[2].p)}>▶ Trade it</button>}
       <button className="ib" title="Duplicate (Ctrl+D)" onClick={() => draw.clone(d.id)}><Icon n="copy" size={15} /></button>
       <button className="ib" title="Bring to front" onClick={() => draw.toFront(d.id)}><Icon n="front" size={15} /></button>

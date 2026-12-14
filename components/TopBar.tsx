@@ -1,39 +1,45 @@
 'use client';
-import { FUT_SYMS } from '@/lib/config';
+import { useEffect, useRef, useState } from 'react';
 import type { AccountStore } from '@/lib/store';
-import BalanceMenu from './BalanceMenu';
 import type { MarketFeed } from '@/lib/market';
 import { setThemePref, type ThemePref } from '@/lib/theme';
 import type { Account } from '@/lib/types';
+import type { DrawStore } from '@/lib/drawStore';
+import AlertsMenu from './AlertsMenu';
 
-export default function TopBar({ feed, acct, view, setView, onSymbol, themePref, store, onMove, onAdd }: { store: AccountStore; onMove: () => void; onAdd: () => void; themePref: ThemePref; feed: MarketFeed; acct: Account; view: 'futures' | 'portfolio' | 'watch'; setView: (v: 'futures' | 'portfolio' | 'watch') => void; onSymbol: (s: string) => void }) {
+type Props = {
+  store: AccountStore; draw: DrawStore; feed: MarketFeed; acct: Account; themePref: ThemePref;
+  onAdd: () => void; notesOpen: boolean; onNotes: () => void;
+  full: boolean; onFull: () => void;
+};
+
+/** The one navigation bar: a floating dock at the bottom of the page. Everything generic lives in Settings. */
+export default function TopBar({ feed, acct, store, draw, themePref, onAdd, notesOpen, onNotes, full, onFull }: Props) {
   const fs = feed.fs;
+  const [setOpen, setSetOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!setOpen) return;
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setSetOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setSetOpen(false); };
+    document.addEventListener('pointerdown', away); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
+  }, [setOpen]);
+
   return (
-    <header id="top">
-      <div className="brand">
-        <div className="logo" style={{ background: fs.color }}>{fs.sym[0]}</div>
-        <div><b>{fs.sym}-PERP</b><small>{feed.srcName}</small></div>
-        <span className="pill paper">PAPER</span>
+    <nav id="dock" aria-label="Main">
+      <AlertsMenu feed={feed} draw={draw} store={store} />
+      <button className={'dbtn' + (notesOpen ? ' act' : '')} onClick={onNotes} title="Notes">📝 <span>Notes</span></button>
+      <div className="setwrap" ref={box}>
+        <button className={'dbtn' + (setOpen ? ' act' : '')} aria-haspopup="dialog" aria-expanded={setOpen} onClick={() => setSetOpen(v => !v)} title="Settings">⚙ <span>Settings</span></button>
+        {setOpen && <div className="setpop" role="dialog" aria-label="Settings">
+          <div className="srow"><label htmlFor="themeSel">Appearance</label>
+            <select id="themeSel" value={themePref} onChange={e => setThemePref(e.target.value as ThemePref)}>
+              {([['light', '☀ Light'], ['black', '☾ Dark'], ['system', '◐ System']] as const).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select></div>
+          <button className="srow sbtn" onClick={() => { setSetOpen(false); onFull(); }}><span>{full ? 'Exit full screen' : 'Full screen'}</span><span className="kbd">F</span></button>
+        </div>}
       </div>
-      {view === 'futures' && <>
-        <div className="symtabs">
-          {FUT_SYMS.map(s => {
-            const open = acct.positions.some(x => x.sym === s.sym);
-            return <button key={s.sym} className={s.sym === fs.sym ? 'on' : ''} onClick={() => onSymbol(s.sym)} title={s.name}>{s.sym}{open && <i className="odot" />}</button>;
-          })}
-        </div>
-      </>}
-      <div className="grow" />
-      <nav className="nav">
-        <button className={view === 'futures' ? 'on' : ''} onClick={() => setView('futures')}>Futures</button>
-        <button className={view === 'portfolio' ? 'on' : ''} onClick={() => setView('portfolio')}>Portfolio{Object.keys(acct.holdings).length ? <b>{Object.keys(acct.holdings).length}</b> : null}</button>
-        <button className={view === 'watch' ? 'on' : ''} onClick={() => setView('watch')}>Watch</button>
-      </nav>
-      <BalanceMenu store={store} acct={acct} onMove={onMove} onAdd={onAdd} />
-      <div className="themesw" role="group" aria-label="Colour theme">
-        {([['light', '☀', 'Light'], ['dark', '☾', 'Dark'], ['system', '◐', 'Match system']] as const).map(([k, icon, label]) =>
-          <button key={k} className={themePref === k ? 'on' : ''} title={label + ' theme'} aria-label={label + ' theme'} aria-pressed={themePref === k} onClick={() => setThemePref(k)}>{icon}</button>)}
-      </div>
-    </header>
+    </nav>
   );
 }

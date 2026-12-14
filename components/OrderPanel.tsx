@@ -4,7 +4,6 @@ import { FEE, RRS, SLS, TEMPLATES } from '@/lib/config';
 import { autoLevels, liqPrice, maxMargin } from '@/lib/engine';
 import { fmt, usd } from '@/lib/format';
 import type { MarketFeed } from '@/lib/market';
-import PriceCard from './PriceCard';
 import NewsFeed from './NewsFeed';
 import type { Account, Side, Template, TpSl } from '@/lib/types';
 
@@ -51,9 +50,7 @@ export default function OrderPanel({ feed, acct, lev, setLev, margin, setMargin,
   };
 
   return (
-    <aside id="side">
-      <PriceCard feed={feed} />
-
+    <div id="orderdock">
       <Group {...group} id="quick" title="Quick trades" summary={fs.sym}>
         <div className="tpls">
           {TEMPLATES.map(t => {
@@ -72,7 +69,6 @@ export default function OrderPanel({ feed, acct, lev, setLev, margin, setMargin,
 
       <Group {...group} id="order" title="Market order" summary={`${fs.sym} · $${marg} · ${lev}x`}>
         <div className="lbl"><span>Leverage</span><b>{lev}x</b></div>
-        <input type="range" min={1} max={50} value={lev} onChange={e => setLev(+e.target.value)} />
         <div className="chips">{[2, 5, 10, 25, 50].map(l => <button key={l} className={l === lev ? 'on' : ''} onClick={() => setLev(l)}>{l}x</button>)}</div>
 
         <div className="lbl"><span>Margin (USD)</span><span>Max {usd(maxMargin(acct, lev))}</span></div>
@@ -119,7 +115,7 @@ export default function OrderPanel({ feed, acct, lev, setLev, margin, setMargin,
       <Group {...group} id="feed" title="Feed" summary="Market news">
         <NewsFeed />
       </Group>
-    </aside>
+    </div>
   );
 }
 

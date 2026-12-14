@@ -3,14 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import Chart, { type ChartHandle } from './Chart';
 import ControlsPanel from './ControlsPanel';
 import DrawToolbar from './DrawToolbar';
-import { AddFundsModal, MoveMoneyModal, TradeModal } from './Modals';
+import { AddFundsModal } from './Modals';
 import OrderPanel from './OrderPanel';
-import Portfolio from './Portfolio';
 import PositionsPanel from './PositionsPanel';
 import PropsBar from './PropsBar';
 import Resizer from './Resizer';
+import Watchlist from './Watchlist';
+import NotesPane from './NotesPane';
+import { usePersisted } from '@/lib/persist';
 import TopBar from './TopBar';
-import Watch from './Watch';
 import { watch } from '@/lib/watch';
 import { CHART_TYPES, DEFAULT_SETTINGS, PRESETS, loadSettings, saveSettings, type ChartSettings } from '@/lib/settings';
 import { TFS } from '@/lib/config';
@@ -22,6 +23,7 @@ import { MarketFeed } from '@/lib/market';
 import { SpotPrices } from '@/lib/spot';
 import { AccountStore } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
+import { playAlert, unlockAudio } from '@/lib/alertSound';
 import type { Side, Template, TpSl } from '@/lib/types';
 
 export default function Trader() {
@@ -32,12 +34,12 @@ export default function Trader() {
   const { pref: themePref, theme } = useTheme();
 
   const chart = useRef<ChartHandle>(null);
+  const [notesOpen, setNotesOpen] = usePersisted('notes.open', false);
   const [view, setView] = useState<'futures' | 'portfolio' | 'watch'>('futures');
   const [st, setSt] = useState<ChartSettings>(DEFAULT_SETTINGS);
   const [lev, setLev] = useState(25);
   const [margin, setMargin] = useState('50');
   const [tpsl, setTpsl] = useState<TpSl>({ mode: 'auto', sl: 0.8, rr: 3, manualSl: '', manualTp: '' });
-  const [noside, setNoside] = useState(false);
   const [full, setFull] = useState(false);
   const [modal, setModal] = useState<null | { kind: 'move'; dir?: 'toInvest' | 'toFutures' } | { kind: 'add' } | { kind: 'trade'; sym: string; side: 'buy' | 'sell' }>(null);
   const [toast, setToast] = useState<{ msg: string; kind: string; n: number } | null>(null);
@@ -54,19 +56,18 @@ export default function Trader() {
     feed.onMode = m => store.load(m);
     draw.onAlert = (a, price) => {
       const dec = feed.fs.dec;
-      show(`🔔 ${a.sym} crossed ${fmt(a.price, dec)}`, 'good');
+      show(`🔔 ${a.sym} crossed ${fmt(a.price, dec)}`, 'good'); playAlert();
       store.note('alert', `Alert hit · ${a.sym} crossed ${fmt(a.price, dec)}`, `Price now ${fmt(price, dec)}`, a.sym);
     };
+    unlockAudio();
     store.load('live'); draw.load(); setSt(loadSettings());
-    try { if (localStorage.getItem('papertrader.noside')) setNoside(true); } catch { /* */ }
     spot.start(); feed.start();
     return () => { feed.stop(); spot.stop(); };
   }, [store, feed, spot, draw]);
 
   useEffect(() => watch.resume(), []);   // a running indicator watch carries on across reloads
-  useEffect(() => { try { localStorage.setItem('papertrader.noside', noside ? '1' : ''); } catch { /* */ } }, [noside]);
   const price = feed.mkt.price;
-  useEffect(() => { if (price != null) document.title = `${fmt(price, 0)} · ${feed.fs.sym} Paper Trader`; });
+  useEffect(() => { if (price != null) document.title = `${fmt(price, 0)} · ${feed.fs.sym} Practice Trading`; });
 
   /* ---------- actions ---------- */
   function open(side: Side, tpl?: Template, explicit?: { tp: number | null; sl: number | null }) {
@@ -92,18 +93,18 @@ export default function Trader() {
     const on = !full; setFull(on);
     try { if (on) document.documentElement.requestFullscreen?.().catch(() => {}); else if (document.fullscreenElement) document.exitFullscreen(); } catch { /* */ }
   }
-  const act = useRef({ open, toggleFull, setNoside, full, view, st, setSettings });
-  act.current = { open, toggleFull, setNoside, full, view, st, setSettings };
+  const act = useRef({ open, toggleFull, full, view, st, setSettings });
+  act.current = { open, toggleFull, full, view, st, setSettings };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement as HTMLElement | null;
-      if (e.metaKey || e.ctrlKey || e.altKey || (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName)) || act.current.view !== 'futures') return;
+      if (e.metaKey || e.ctrlKey || e.altKey || (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable)) || act.current.view !== 'futures') return;
       const k = e.key.toLowerCase(), a = act.current;
-      if (k === 't') a.setNoside(v => !v); else if (k === 'f') a.toggleFull();
+      if (k === 'f') a.toggleFull();
       else if (k === 'p') a.setSettings({ panel: !a.st.panel });
       else if (k === 'c') chart.current?.center(); else if (k === 'r') chart.current?.reset();
       else if (k === 'l') a.open('long'); else if (k === 's') a.open('short');
-      else if (k === 'escape' && a.full) setFull(false);
+      else if (k === 'escape') { if (a.full) setFull(false); a.setSettings({ panel: false }); }
     };
     const onFs = () => { if (!document.fullscreenElement) setFull(false); };
     window.addEventListener('keydown', onKey); document.addEventListener('fullscreenchange', onFs);
@@ -114,62 +115,58 @@ export default function Trader() {
 
   return (
     <ServicesCtx.Provider value={svc}>
-      <div id="app" className={(noside ? 'noside ' : '') + (full ? 'full' : '')}>
-        <TopBar feed={feed} acct={acct} view={view} setView={setView} onSymbol={changeSymbol} themePref={themePref}
-          store={store} onMove={() => setModal({ kind: 'move' })} onAdd={() => setModal({ kind: 'add' })} />
+      <div id="app" className={(st.panel ? '' : 'nopanel ') + (full ? 'full' : '')}>
+        <TopBar feed={feed} acct={acct} store={store} draw={draw} themePref={themePref}
+          onAdd={() => setModal({ kind: 'add' })}
+          notesOpen={notesOpen} onNotes={() => setNotesOpen(v => !v)}
+          full={full} onFull={toggleFull} />
 
         {view === 'futures' ? (
           <main id="body">
             <section id="left">
               <div id="toolbar">
-                <div className="seg">{TFS.map(t => <button key={t.k} className={feed.tf.k === t.k ? 'on' : ''} onClick={() => feed.setTf(t)}>{t.k}</button>)}</div>
+                <select className="tbsel" value={feed.tf.k} title="Timeframe" aria-label="Timeframe" onChange={e => { const t = TFS.find(v => v.k === e.target.value); if (t) feed.setTf(t); }}>{TFS.map(t => <option key={t.k} value={t.k}>{t.k}</option>)}</select>
                 <div className="sep" />
                 <select className="tbsel" value={st.type} onChange={e => setSettings({ type: e.target.value as ChartSettings['type'] })} title="Chart type">{CHART_TYPES.map(t => <option key={t.k} value={t.k}>{t.label}</option>)}</select>
-                <div className="seg">
-                  <button className={st.log ? 'on' : ''} title="Logarithmic price scale" onClick={() => setSettings({ log: !st.log })}>log</button>
-                  <button className={st.autoScale ? 'on' : ''} title="Auto scale (drag the price axis to scale manually)" onClick={() => setSettings({ autoScale: !st.autoScale })}>auto</button>
-                  <button className={st.pct ? 'on' : ''} title="Percent scale (change since the first visible candle)" onClick={() => setSettings({ pct: !st.pct })}>%</button>
-                </div>
+                <select className="tbsel" value="" title="Price scale options" aria-label="Price scale" onChange={e => { const k = e.target.value as 'log' | 'autoScale' | 'pct'; if (k) setSettings({ [k]: !st[k] }); e.target.blur(); }}>
+                  <option value="" disabled>Scale</option>
+                  <option value="log">{st.log ? '✓ ' : ''}Log</option>
+                  <option value="autoScale">{st.autoScale ? '✓ ' : ''}Auto</option>
+                  <option value="pct">{st.pct ? '✓ ' : ''}%</option>
+                </select>
                 <select className="tbsel" value="" title="Indicator presets" onChange={e => { const x = PRESETS.find(v => v.k === e.target.value); if (x) setSettings({ show: { ...x.show } }); e.target.blur(); }}>
                   <option value="" disabled>ƒ Presets</option>{PRESETS.map(x => <option key={x.k} value={x.k}>{x.label}</option>)}
                 </select>
-                <div className="sep" />
-                <button className="ghost" onClick={() => chart.current?.reset()}>Reset view<span className="kbd">R</span></button>
-                <button className="ghost" onClick={() => chart.current?.center()}>◎ Center trade<span className="kbd">C</span></button>
                 <span className="grow2" />
-                <button className={'ghost' + (st.panel ? ' act' : '')} onClick={() => setSettings({ panel: !st.panel })}>⚙ Controls<span className="kbd">P</span></button>
-                <button className="ghost" onClick={() => setNoside(v => !v)}>◧ Trade panel<span className="kbd">T</span></button>
-                <button className="ghost" onClick={toggleFull}>{full ? '⮌ Exit full screen' : '⛶ Full screen'}<span className="kbd">F</span></button>
+                <div className="tbgroup" role="group" aria-label="Chart">
+                  <button className="ghost" onClick={() => chart.current?.reset()}>Reset view<span className="kbd">R</span></button>
+                  <button className="ghost" onClick={() => chart.current?.center()}>◎ Center trade<span className="kbd">C</span></button>
+                  <button className={'ghost' + (st.panel ? ' act' : '')} aria-expanded={st.panel} onClick={() => setSettings({ panel: !st.panel })}>⚙ Chart settings<span className="kbd">P</span></button>
+                </div>
               </div>
               <div id="chartRow">
+                {notesOpen && <NotesPane onClose={() => setNotesOpen(false)} />}
+                {notesOpen && <Resizer target="notes" cssVar="--notes-w" min={320} max={1400} label="Drag to resize the notes" />}
                 <DrawToolbar draw={draw} sym={feed.fs.sym} onSnapshot={() => chart.current?.snapshot()} />
                 <Chart ref={chart} feed={feed} store={store} draw={draw} positions={acct.positions} history={acct.history} settings={st} setSettings={setSettings} theme={theme}
                   leverage={lev} setLev={setLev} margin={margin} setMargin={setMargin}
                   onInstant={side => open(side, undefined, { tp: null, sl: null })} resetKey={`${feed.fs.sym}|${feed.tf.k}`}>
                   <PropsBar draw={draw} onTrade={(side, _entry, tp, sl) => open(side, undefined, { tp, sl })} />
                 </Chart>
-                {st.panel && <Resizer target="controls" cssVar="--controls-w" min={220} max={560} label="Drag to resize the controls" />}
-                {st.panel && <ControlsPanel settings={st} setSettings={setSettings} draw={draw} sym={feed.fs.sym} dec={feed.fs.dec} feed={feed} onSnapshot={() => chart.current?.snapshot()} onCsv={() => chart.current?.exportCsv()} />}
               </div>
               <PositionsPanel store={store} feed={feed} acct={acct} onFocus={id => chart.current?.focus(id)} />
             </section>
-            <button className="sidegrip" onClick={() => setNoside(v => !v)} aria-expanded={!noside} aria-controls="side"
-              aria-label={noside ? 'Show side panel' : 'Hide side panel'} title={(noside ? 'Show' : 'Hide') + ' side panel (T)'}><span aria-hidden="true">{noside ? '‹' : '›'}</span></button>
-            <Resizer target="side" cssVar="--side-w" min={280} max={560} label="Drag to resize the trade panel" />
-            <OrderPanel feed={feed} acct={acct} lev={lev} setLev={setLev} margin={margin} setMargin={setMargin}
+            <Watchlist feed={feed} acct={acct} store={store} draw={draw} onAdd={() => setModal({ kind: 'add' })} onSymbol={changeSymbol}>
+              <OrderPanel feed={feed} acct={acct} lev={lev} setLev={setLev} margin={margin} setMargin={setMargin}
               tpsl={tpsl} setTpsl={setTpsl} onOpen={open} />
+            </Watchlist>
+            <div className="scrim scrimR" onClick={() => setSettings({ panel: false })} aria-hidden="true" />
+            <ControlsPanel settings={st} setSettings={setSettings} draw={draw} sym={feed.fs.sym} dec={feed.fs.dec} feed={feed} onSnapshot={() => chart.current?.snapshot()} onCsv={() => chart.current?.exportCsv()} />
           </main>
-        ) : view === 'watch' ? (
-          <Watch coin={feed.fs.sym} />
-        ) : (
-          <Portfolio store={store} spot={spot} onMove={() => setModal({ kind: 'move' })} onAdd={() => setModal({ kind: 'add' })} onTrade={(sym, side) => setModal({ kind: 'trade', sym, side })} />
-        )}
+        ) : null}
 
         {modal?.kind === 'add' && <AddFundsModal store={store} onClose={() => setModal(null)} />}
-        {modal?.kind === 'move' && <MoveMoneyModal store={store} initial={modal.dir} onClose={() => setModal(null)} />}
-        {modal?.kind === 'trade' && <TradeModal store={store} spot={spot} sym={modal.sym} initial={modal.side} onClose={() => setModal(null)} onMove={() => setModal({ kind: 'move' })} />}
         <div id="toast" className={toast ? 'show ' + toast.kind : ''}>{toast?.msg}</div>
-        {hasPos && view === 'portfolio' && <button className="floatback" onClick={() => setView('futures')}>◎ Open futures trade running · back to chart</button>}
       </div>
     </ServicesCtx.Provider>
   );

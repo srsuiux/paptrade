@@ -1,4 +1,4 @@
-import { FEE, SPOT_FEE, futOf, spotOf } from './config';
+import { FEE, SPOT_FEE, START, futOf, spotOf } from './config';
 import { available, dirOf, liqPrice, maxMargin, newAcct } from './engine';
 import { fmt, sgn, usd } from './format';
 import type { Account, LogCat, Mode, Position, Side } from './types';
@@ -47,7 +47,7 @@ export class AccountStore {
     this.state = a; this.listeners.forEach(l => l());
   }
 
-  /** Top up the futures wallet with paper money (only $50 or $100 are offered in the UI). */
+  /** Top up the futures wallet with paper money (amounts are offered in the UI). */
   addFunds(amount: number) {
     const a = this.state;
     if (!(amount > 0)) return false;
@@ -55,6 +55,15 @@ export class AccountStore {
       'money', `Added ${usd(amount)} paper money`, `Futures wallet ${usd(a.wallet)} → ${usd(a.wallet + amount)} · Total added so far ${usd((a.deposits ?? 0) + amount)}`));
     this.toast(`Added ${usd(amount)} paper money`, 'good');
     return true;
+  }
+
+  /** Reset the balance to $0: closes open trades at no P&L, empties the investment wallet and holdings.
+   *  History and the trade log are kept. `deposits` is set so "since start" still reads from zero. */
+  resetBalance() {
+    const a = this.state;
+    this.set(this.L({ ...a, wallet: 0, invest: 0, positions: [], holdings: {}, deposits: -START },
+      'money', 'Balance reset to $0', `Futures wallet ${usd(a.wallet)} → $0.00 · Investment ${usd(a.invest)} → $0.00 · ${a.positions.length} open position${a.positions.length === 1 ? '' : 's'} removed`));
+    this.toast('Balance reset to $0', 'good');
   }
 
   /* ---------------- futures ---------------- */

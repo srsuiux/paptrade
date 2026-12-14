@@ -2,15 +2,15 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { THEME_KEY } from './themeScript';
 
-export type ThemePref = 'light' | 'dark' | 'system';
-export type Theme = 'light' | 'dark';
+export type ThemePref = 'light' | 'black' | 'system';
+export type Theme = 'light' | 'black';
 
 /** Colours the canvas needs (CSS variables cannot be read cheaply inside the draw loop). */
 export const CANVAS = {
-  dark: {
-    bg: '#0b0e14', grid: '#1a212c', line: '#1d2430', guide: '#2a3342', muted: '#7d8aa0', text: '#dbe2ee', ink: '#ffffff',
+  black: {   // matt black: neutral greys, no blue tint
+    bg: '#0a0a0a', grid: '#161616', line: '#242424', guide: '#333333', muted: '#8a8a8a', text: '#e6e6e6', ink: '#ffffff',
     accent: '#f7931a', ema1: '#f7c948', ema2: '#4da3ff', bb: '#8e7cff', rsi: '#b388ff', ma: '#ffffff', vwap: '#ff6bd6',
-    cross: 'rgba(219,226,238,.45)', float: 'rgba(16,20,27,.88)',
+    cross: 'rgba(230,230,230,.45)', float: 'rgba(18,18,18,.9)',
   },
   light: {
     bg: '#ffffff', grid: '#eceff3', line: '#dde1e8', guide: '#c3cad5', muted: '#5d687a', text: '#151b26', ink: '#151b26',
@@ -18,16 +18,18 @@ export const CANVAS = {
     cross: 'rgba(21,27,38,.4)', float: 'rgba(255,255,255,.92)',
   },
 };
-export type Palette = typeof CANVAS.dark;
+export type Palette = typeof CANVAS.black;
 
 const listeners = new Set<() => void>();
 const media = () => window.matchMedia('(prefers-color-scheme: light)');
 
 function readPref(): ThemePref {
-  try { const p = localStorage.getItem(THEME_KEY); if (p === 'light' || p === 'dark') return p; } catch { /* ignore */ }
+  try { const p = localStorage.getItem(THEME_KEY); if (p === 'light' || p === 'black') return p;
+    if (p === 'dark') return 'black';   // the old Dark theme is now Matt black
+  } catch { /* ignore */ }
   return 'system';
 }
-const resolve = (p: ThemePref): Theme => (p === 'system' ? (media().matches ? 'light' : 'dark') : p);
+const resolve = (p: ThemePref): Theme => (p === 'system' ? (media().matches ? 'light' : 'black') : p);
 function apply() { document.documentElement.setAttribute('data-theme', resolve(readPref())); }
 
 export function setThemePref(p: ThemePref) {
@@ -41,7 +43,7 @@ function subscribe(fn: () => void) {
 }
 
 export function useTheme() {
-  const snap = useSyncExternalStore(subscribe, () => `${readPref()}:${resolve(readPref())}`, () => 'system:dark');
+  const snap = useSyncExternalStore(subscribe, () => `${readPref()}:${resolve(readPref())}`, () => 'system:black');
   useLayoutEffect(() => { apply(); }, [snap]);
   const [pref, theme] = snap.split(':') as [ThemePref, Theme];
   return { pref, theme };

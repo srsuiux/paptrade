@@ -50,7 +50,8 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
   const { feed, store, draw } = props;
   useFeed(feed);                                        // re-render the HUD cards ~4x/second
   const cvRef = useRef<HTMLCanvasElement>(null), boxRef = useRef<HTMLDivElement>(null), legendRef = useRef<HTMLDivElement>(null), badgeRef = useRef<HTMLDivElement>(null), latestRef = useRef<HTMLButtonElement>(null);
-  const [menu, setMenu] = useState<null | { x: number; y: number; w: number; h: number; price: number; pt: Pt }>(null);
+  const [menu, setMenu] = useState<null | { x: number; y: number; w: number; h: number; price: number; pt: Pt; alert?: { id: number; price: number } }>(null);
+  const [alertPop, setAlertPop] = useState<null | { id: number; x: number; y: number; w: number; h: number; price: number }>(null);
   const P = useRef(props); P.current = props;
   const [inside, setInside] = useState<number | null>(null);   // start time of the candle being looked into
   const insideRef = useRef<number | null>(null); insideRef.current = inside;
@@ -212,19 +213,17 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         for (let i = a; i <= b; i++) { const v = arr[i]; if (v == null) { pen = false; continue; } const x = XX(i), y = YY(v); if (pen) g.lineTo(x, y); else { g.moveTo(x, y); pen = true; } }
       };
 
-      // grid + price axis
+      // price axis (no grid lines)
       const tickN = Math.max(3, Math.floor(hp / 62)), base = candles[Math.min(i0, n - 1)].c;
       const nt = st.pct ? niceTicks((lo / base - 1) * 100, (hi / base - 1) * 100, tickN) : niceTicks(lo, hi, tickN);
       g.lineWidth = 1; g.font = '11.5px ' + FONT; g.textAlign = 'left';
       for (const v of nt.ticks) {
         const y = Math.round(Y(st.pct ? base * (1 + v / 100) : v)) + 0.5;
-        if (st.grid) { g.strokeStyle = C.grid; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); }
         g.fillStyle = C.muted; g.fillText(st.pct ? `${v > 0 ? '+' : ''}${v.toFixed(nt.dec)}%` : f(v, Math.max(nt.dec, dec > 2 ? dec - 1 : 0)), pw + 8, y);
       }
       const stepN = Math.max(1, Math.ceil(95 / cw)); g.textAlign = 'center';
       for (let i = i0; i <= i1; i++) {
         if (i % stepN) continue; const x = Math.round(X(i)) + 0.5;
-        if (st.grid) { g.strokeStyle = C.grid; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, avail); g.stroke(); }
         g.fillStyle = C.muted; g.fillText(tLabel(candles[i].t), x, avail + TX / 2);
       }
       g.strokeStyle = C.line; g.beginPath(); g.moveTo(pw + 0.5, 0); g.lineTo(pw + 0.5, H); g.moveTo(0, avail + 0.5); g.lineTo(W, avail + 0.5);
@@ -468,7 +467,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       // legend
       legend.style.display = st.overlay.legend ? 'flex' : 'none';
       const li = hIdx ?? n - 1, c = candles[li], cls = c.c >= c.o ? 'up' : 'dn', chg = ((c.c - c.o) / c.o) * 100;
-      let L = `<span class="ttl">${fs.sym}-PERP · ${tf.k}${st.type === 'ha' ? ' · HA' : ''}</span><span>O <b class="${cls}">${f(c.o)}</b></span><span>H <b class="${cls}">${f(c.h)}</b></span>` +
+      let L = `<span class="ttl">${fs.sym}${fs.cat === 'Crypto' ? '-PERP' : ''} · ${tf.k}${st.type === 'ha' ? ' · HA' : ''}</span><span>O <b class="${cls}">${f(c.o)}</b></span><span>H <b class="${cls}">${f(c.h)}</b></span>` +
         `<span>L <b class="${cls}">${f(c.l)}</b></span><span>C <b class="${cls}">${f(c.c)}</b></span><span class="${cls}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span><span>Vol <b>${fmt(c.v, 2)}</b></span>`;
       if (show.ema) L += `<span style="color:${C.ema1}">EMA${st.p.ema1} ${f(IND.e1[li])}</span><span style="color:${C.ema2}">EMA${st.p.ema2} ${f(IND.e2[li])}</span>`;
       if (show.ma && IND.ma[li] != null) L += `<span style="color:${C.ma}">${st.p.maType.toUpperCase()}${st.p.ma} ${f(IND.ma[li])}</span>`;
@@ -592,9 +591,13 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       invalidate();
     };
 
+    const alertNear = (x: number, y: number) => {
+      const L = S.LY; if (!L || !P.current.settings.overlay.alerts || x >= L.pw || y > L.hp) return null;
+      return draw.alerts.filter(a => a.sym === feed.fs.sym).find(a => Math.abs(L.Y(a.price) - y) <= 7) ?? null;
+    };
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
-      setMenu(null);
+      setMenu(null); setAlertPop(null);
       cv.setPointerCapture(e.pointerId);
       const { x, y } = rel(e), L = S.LY; if (!L) return;
       setTxt(null);
@@ -615,7 +618,9 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         S.creating = { id: d.id, idx: 1, down: { x, y } };
         return;
       }
-      // cursor tool
+      // cursor tool: clicking an alert line offers to delete it
+      const an = alertNear(x, y);
+      if (an) { setAlertPop({ id: an.id, x, y, w: S.W, h: S.H, price: an.price }); return; }
       const hl = hitLine(x, y);
       if (hl) { S.lineDrag = { id: hl.p.id, k: hl.k === 'new' ? 'tp' : hl.k, val: hl.k === 'new' ? null : hl.p[hl.k], y0: y, fromEntry: hl.k === 'new' }; return; }
       const hd = hitDraw(x, y);
@@ -665,7 +670,8 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
     };
     const onMenu = (e: MouseEvent) => {
       e.preventDefault(); const { x, y } = rel(e), L = S.LY; if (!L || x >= L.pw || y > L.hp) { setMenu(null); return; }
-      setMenu({ x, y, w: S.W, h: S.H, price: Number(L.priceAt(y).toFixed(feed.fs.dec)), pt: toPt(x, y, true) });
+      const an = alertNear(x, y); setAlertPop(null);
+      setMenu({ x, y, w: S.W, h: S.H, price: Number(L.priceAt(y).toFixed(feed.fs.dec)), pt: toPt(x, y, true), alert: an ? { id: an.id, price: an.price } : undefined });
     };
     const onDbl = (e: MouseEvent) => {
       const { x, y } = rel(e), L = S.LY; if (!L) return;
@@ -681,7 +687,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
     };
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement as HTMLElement | null;
-      if (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName)) return;
+      if (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable)) return;
       onMods(e);
       // e.code, because Option changes the typed character on macOS
       const alt = e.altKey && !e.metaKey && !e.ctrlKey ? ALT_TOOLS[e.code] : undefined;
@@ -734,6 +740,11 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
     store.note('alert', `Alert set · ${feed.fs.sym} at ${fmt(menu.price, dec)}`, `Fires when price crosses ${fmt(menu.price, dec)} (now ${fmt(cur, dec)})`, feed.fs.sym);
     store.toast(`Alert set at ${fmt(menu.price, dec)}`, 'good');
   };
+  const deleteAlert = (id: number, price: number) => {
+    draw.removeAlert(id);
+    store.note('alert', `Alert deleted · ${feed.fs.sym} at ${fmt(price, dec)}`, 'Removed from the chart', feed.fs.sym);
+    store.toast(`Alert at ${fmt(price, dec)} deleted`, 'good');
+  };
   const candleAt = (ts: number) => feed.candles.reduce((k, c, i) => (c.t <= ts + feed.tf.sec * 500 ? i : k), 0);
   const canTrade = feed.mkt.price != null && feed.mode !== 'connecting';
   return (
@@ -744,6 +755,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       <button id="latestBtn" ref={latestRef} hidden onClick={goLatest} title="Jump to the latest candle (End)">Latest ⇥</button>
       {menu && <div className="ctxmenu" style={{ left: Math.max(4, Math.min(menu.x, menu.w - 220)), top: Math.max(4, Math.min(menu.y, menu.h - 250)) }} onContextMenu={e => e.preventDefault()}>
         {INSIDE_TFS.includes(feed.tf.k) && feed.mode === 'live' && <button onClick={pick(() => { const c = feed.candles[candleAt(menu.pt.t)]; if (c) setInside(c.t); })}><span>🔍 Look inside this candle</span></button>}
+        {menu.alert && <button onClick={pick(() => deleteAlert(menu.alert!.id, menu.alert!.price))}><span>🗑 Delete alert at</span><b>{fmt(menu.alert.price, dec)}</b></button>}
         <button onClick={pick(alertHere)}><span>🔔 Alert at</span><b>{fmt(menu.price, dec)}</b></button>
         <button onClick={pick(() => addAt('hline'))}><span>Horizontal line here</span></button>
         <button onClick={pick(() => addAt('longpos'))}><span>Plan a long from here</span></button>
@@ -751,6 +763,11 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         <hr />
         <button onClick={pick(() => { navigator.clipboard?.writeText(String(menu.price)).then(() => store.toast('Price copied', 'good'), () => store.toast('Could not copy', 'bad')); })}><span>Copy price</span></button>
         <button onClick={pick(resetView)}><span>Reset view</span><span className="kbd">R</span></button>
+      </div>}
+      {alertPop && <div className="ctxmenu" style={{ left: Math.max(4, Math.min(alertPop.x + 8, alertPop.w - 230)), top: Math.max(4, Math.min(alertPop.y + 8, alertPop.h - 110)) }} role="dialog" aria-label="Price alert">
+        <div className="alpop"><span>🔔 Alert</span><b>{fmt(alertPop.price, dec)}</b></div>
+        <button onClick={() => { deleteAlert(alertPop.id, alertPop.price); setAlertPop(null); }}><span>🗑 Delete alert</span></button>
+        <button onClick={() => setAlertPop(null)}><span>Keep it</span></button>
       </div>}
       <div id="instant">
         <button className="l" disabled={!canTrade} onClick={() => props.onInstant('long')} title="Open a long at market, with no stop loss or take profit">Long</button>

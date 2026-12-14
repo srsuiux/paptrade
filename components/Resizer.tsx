@@ -5,7 +5,7 @@ const MIN_CHART = 360;
 
 /** Divider on the left edge of a right-hand panel: drag to resize, double-click for the default width. */
 export default function Resizer({ target, cssVar, min, max, label }: { target: string; cssVar: string; min: number; max: number; label: string }) {
-  const key = 'papertrader.width' + cssVar;
+  const key = 'papertrader.width' + cssVar, lead = target === 'side' || target === 'notes';   // panels left of the chart grow when dragged right
   const apply = (w: number | null) => {
     const root = document.documentElement.style;
     if (w == null) root.removeProperty(cssVar); else root.setProperty(cssVar, w + 'px');
@@ -25,16 +25,16 @@ export default function Resizer({ target, cssVar, min, max, label }: { target: s
     e.preventDefault();
     const el = e.currentTarget, x0 = e.clientX, { w, top } = measure();
     el.setPointerCapture(e.pointerId); el.classList.add('drag');
-    const move = (m: globalThis.PointerEvent) => apply(clamp(w + x0 - m.clientX, top));
+    const move = (m: globalThis.PointerEvent) => apply(clamp(w + (lead ? m.clientX - x0 : x0 - m.clientX), top));
     const up = () => { el.classList.remove('drag'); el.removeEventListener('pointermove', move); el.removeEventListener('lostpointercapture', up); };
     el.addEventListener('pointermove', move); el.addEventListener('lostpointercapture', up);
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault(); e.nativeEvent.stopPropagation();   // the chart also listens for arrow keys
-    const { w, top } = measure(); apply(clamp(w + (e.key === 'ArrowLeft' ? 20 : -20), top));
+    const { w, top } = measure(); apply(clamp(w + ((e.key === 'ArrowLeft') === lead ? -20 : 20), top));
   };
 
-  return <div className={'resizer' + (target === 'side' ? ' forside' : '')} role="separator" aria-orientation="vertical" aria-label={label} title={label + ' · double-click to reset'} tabIndex={0}
+  return <div className={'resizer' + (target === 'side' ? ' forside' : '') + (target === 'notes' ? ' fornotes' : '')} role="separator" aria-orientation="vertical" aria-label={label} title={label + ' · double-click to reset'} tabIndex={0}
     onPointerDown={down} onDoubleClick={() => apply(null)} onKeyDown={onKey} />;
 }

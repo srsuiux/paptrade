@@ -4,6 +4,7 @@ import { fmt } from '@/lib/format';
 import { toolOf, PALETTE, type Dash } from '@/lib/drawings';
 import { useDraw } from '@/lib/hooks';
 import { CHART_TYPES, DEFAULT_SETTINGS, type ChartSettings } from '@/lib/settings';
+import { usePersisted } from '@/lib/persist';
 import type { DrawStore } from '@/lib/drawStore';
 import { computeAll, technicals, type IndParams } from '@/lib/indicators';
 import { analyse, terms, ENTRY, RR, STOP_ATR } from '@/lib/signal';
@@ -12,7 +13,7 @@ import Icon from './Icon';
 import ModelSection from './ModelSection';
 
 function Sec({ title, children, open = true, right }: { title: string; children: ReactNode; open?: boolean; right?: ReactNode }) {
-  const [o, setO] = useState(open);
+  const [o, setO] = usePersisted('controls.' + title.replace(/\s*\(.*\)$/, ''), open);
   return (
     <div className="csec">
       <div className="ch" onClick={() => setO(!o)}><span>{o ? '▾' : '▸'} {title}</span><span onClick={e => e.stopPropagation()}>{right}</span></div>
@@ -45,7 +46,7 @@ export default function ControlsPanel({ settings, setSettings, draw, sym, dec, f
   const verdict = net >= 3 ? 'Mostly bullish' : net <= -3 ? 'Mostly bearish' : 'Mixed';
   return (
     <aside id="controls">
-      <div className="ctop"><b>Chart controls</b><button className="ghost" title="Hide panel (P)" onClick={() => setSettings({ panel: false })}>✕</button></div>
+      <div className="ctop"><b>Chart settings</b><button className="ghost" title="Hide panel (P)" onClick={() => setSettings({ panel: false })}>✕</button></div>
       <div className="cscroll">
         <Sec title="Chart">
           <div className="lblr">Chart type</div>
@@ -53,7 +54,6 @@ export default function ControlsPanel({ settings, setSettings, draw, sym, dec, f
           <div className="trow">
             <Tog on={st.autoScale} set={v => setSettings({ autoScale: v })} label="Auto scale" hint="Drag the price axis to scale manually; double-click the axis to go back to auto" />
             <Tog on={st.log} set={v => setSettings({ log: v })} label="Log scale" />
-            <Tog on={st.grid} set={v => setSettings({ grid: v })} label="Grid" />
           </div>
           <div className="trow"><label className="col">Up <input type="color" value={st.upColor} onChange={e => setSettings({ upColor: e.target.value })} /></label>
             <label className="col">Down <input type="color" value={st.dnColor} onChange={e => setSettings({ dnColor: e.target.value })} /></label>

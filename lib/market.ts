@@ -2,7 +2,7 @@ import { FUT_SYMS, TFS, futOf, type FutSym, type Tf } from './config';
 import type { Candle, Mkt, Mode, Tick } from './types';
 
 interface Provider {
-  name: string; kind: 'futures' | 'spot';
+  name: string; kind: 'futures' | 'spot' | 'delayed';
   history(t: Tf): Promise<Candle[]>;
   open(onTick: (t: Tick) => void, onClose: () => void): Promise<void>;
   close(): void;
@@ -77,6 +77,31 @@ const coinbase = (fs: FutSym) => makeProvider({
   },
 });
 
+// Stocks, index / commodity futures and forex: Yahoo Finance through our own /api routes. Polled, and some markets are delayed.
+const yahoo = (fs: FutSym): Provider => {
+  let timer: ReturnType<typeof setInterval> | undefined, prevClose: number | null = null;
+  return {
+    name: `Yahoo Finance ${fs.yahoo}`, kind: 'delayed',
+    async history(t) {
+      const r = await fetch(`/api/market?symbol=${encodeURIComponent(fs.yahoo ?? '')}&sec=${t.sec}`);
+      const d = await r.json();
+      if (!r.ok || !d.candles || d.candles.length < 2) throw new Error('no data');
+      return d.candles as Candle[];
+    },
+    open(onTick) {
+      const poll = async () => {
+        const r = await fetch(`/api/quotes?symbols=${encodeURIComponent(fs.yahoo ?? '')}`);
+        const q = (await r.json())[fs.yahoo ?? ''];
+        if (!q || !isFinite(q.price)) throw new Error('no quote');
+        prevClose = q.prev;
+        onTick({ price: q.price, mark: q.price, size: 0, chg24: prevClose ? ((q.price - prevClose) / prevClose) * 100 : null, ts: Date.now() });
+      };
+      return poll().then(() => { timer = setInterval(() => { poll().catch(() => {}); }, 4000); });
+    },
+    close() { clearInterval(timer); timer = undefined; },
+  };
+};
+
 export function genDemo(t: Tf, base: number): Candle[] {
   const n = 300, ms = t.sec * 1000, end = Math.floor(Date.now() / ms) * ms, sig = 0.0007 * Math.sqrt(t.sec / 60);
   let p = base * (1 - 0.01 * Math.random()), drift = 0;
@@ -131,7 +156,7 @@ export class MarketFeed {
     this.provider?.close(); this.provider = null;
     const fs = this.fs, tf = this.tf;
     this.mode = 'connecting'; this.daily = []; this.candles = []; this.mkt = emptyMkt(); this.bump(true); this.tickers.forEach(t => t());
-    for (const p of [deribit(fs), coinbase(fs)]) {
+    for (const p of fs.yahoo ? [yahoo(fs)] : [deribit(fs), coinbase(fs)]) {
       try {
         this.setStatus('', `Connecting to ${p.name}…`);
         const h = await withTimeout(p.history(tf), 7000);
@@ -157,8 +182,8 @@ export class MarketFeed {
     const g = this.gen;
     p.history(TFS[5]).then(d => { if (g === this.gen) { this.daily = d; this.tickers.forEach(t => t()); } }).catch(() => {});
     this.mode = 'live'; this.everLive = true; clearInterval(this.demoTimer);
-    this.srcName = p.kind === 'futures' ? 'Deribit perpetual' : 'Coinbase spot';
-    this.status = { kind: 'live', text: p.kind === 'futures' ? `LIVE · ${p.name}` : `LIVE · ${p.name} (futures feed unreachable, using spot price)` };
+    this.srcName = p.kind === 'futures' ? 'Deribit perpetual' : p.kind === 'delayed' ? 'Yahoo Finance · may be delayed' : 'Coinbase spot';
+    this.status = { kind: 'live', text: p.kind === 'futures' ? `LIVE · ${p.name}` : p.kind === 'delayed' ? `${p.name} · refreshed every few seconds, some markets delayed up to 15 min` : `LIVE · ${p.name} (futures feed unreachable, using spot price)` };
     this.onMode('live'); this.bump(true); this.tickers.forEach(t => t());
   }
   private goDemo() {
