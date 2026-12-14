@@ -9,6 +9,7 @@ A browser app for practising futures trading with simulated money and live marke
 ## Contents
 
 - [What you can do](#what-you-can-do)
+- [Starting out](#starting-out)
 - [A tour of the screen](#a-tour-of-the-screen)
 - [Markets and data](#markets-and-data)
 - [Practice trading](#practice-trading)
@@ -33,6 +34,15 @@ A browser app for practising futures trading with simulated money and live marke
 - Set **price alerts that play a sound** when the price crosses a level.
 - Keep a **trade journal** of rich notes with checklists, a trade plan template and a review template.
 - Show or hide every part of the screen, and use two browser windows side by side.
+
+## Starting out
+
+1. Open the [live app](https://paptrade.vercel.app/). The landing page explains what the app is for.
+2. Choose a username (2 to 20 letters, numbers, spaces, dots, dashes or underscores). There is no password and no sign-up.
+3. Read the short note on what practice trading is for, and what it is not, and confirm it.
+4. You arrive at `/practice-trade`, and a getting-started tour walks through the markets, chart, drawing tools, order panel, positions and dock. Replay it from **Settings → Take the tour**.
+
+Your name is kept in a cookie, so opening the site again takes you straight to `/practice-trade`. **Settings → Sign out** returns you to the landing page. Your balance, trades, drawings and notes stay in this browser and are shared by every name used on it, because the name is a label and not a separate account.
 
 ## A tour of the screen
 
@@ -186,7 +196,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000, pick a username, and you land on `/practice-trade`.
 
 Other commands:
 
@@ -210,7 +220,7 @@ Each push to `main` redeploys the site. The `/api/market`, `/api/quotes` and `/a
 Next.js, React, TypeScript, an HTML canvas chart and the TipTap editor for notes. Market data comes from the public Deribit, Coinbase and Yahoo Finance APIs, and headlines from publishers' public feeds.
 
 ```
-app/          pages, styles and the API routes (news, market, quotes)
+app/          landing page (/), trading screen (/practice-trade), styles and the API routes (news, market, quotes)
 components/   user interface: chart, grid, watchlist, notes, alerts, dock
 lib/          market data, indicators, models, alerts, notes and storage
 ```

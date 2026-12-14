@@ -1,5 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Tour from './Tour';
+import { endSession } from '@/lib/session';
 import Chart, { type ChartHandle } from './Chart';
 import ControlsPanel from './ControlsPanel';
 import DrawToolbar from './DrawToolbar';
@@ -28,7 +31,8 @@ import { useTheme } from '@/lib/theme';
 import { playAlert, unlockAudio } from '@/lib/alertSound';
 import type { Side, Template, TpSl } from '@/lib/types';
 
-export default function Trader() {
+export default function Trader({ user }: { user: string }) {
+  const router = useRouter();
   const [svc] = useState<Services>(() => ({ store: new AccountStore(), feed: new MarketFeed(), spot: new SpotPrices(), draw: new DrawStore() }));
   const { store, feed, spot, draw } = svc;
   const acct = useAccount(store);
@@ -127,7 +131,8 @@ export default function Trader() {
           notesOpen={notesOpen} onNotes={() => setNotesOpen(v => !v)}
           view={vw} onView={k => setVw(v => ({ ...v, [k]: !v[k] }))} layout={layout} onLayout={setLayout}
           onResetView={() => { setVw(DEFAULT_VIEW); setLayout('single'); setNotesOpen(false); }}
-          full={full} onFull={toggleFull} />
+          full={full} onFull={toggleFull}
+          user={user} onSignOut={() => { endSession(); router.replace('/'); }} />
 
         {view === 'futures' ? (
           <main id="body">
@@ -184,6 +189,7 @@ export default function Trader() {
         ) : null}
 
         {modal?.kind === 'add' && <AddFundsModal store={store} onClose={() => setModal(null)} />}
+        <Tour />
         <div id="toast" className={toast ? 'show ' + toast.kind : ''}>{toast?.msg}</div>
       </div>
     </ServicesCtx.Provider>

@@ -611,3 +611,58 @@ select,select.tbsel,#propsbar select,.irow select,.trow select,#controls select,
 .sgroup{padding:6px 10px 2px;color:var(--muted);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
 .scheck{cursor:pointer}.scheck:hover{background:var(--panel2)}.scheck input{accent-color:var(--accent);width:15px;height:15px}
 .setpop{max-height:calc(100vh - 100px);overflow-y:auto}
+
+/* ---------- landing page ---------- */
+#landing{position:fixed;inset:0;overflow-y:auto;background:var(--bg);color:var(--text)}
+#landing .lnav{display:flex;justify-content:space-between;align-items:center;max-width:1080px;margin:0 auto;padding:18px 24px}
+#landing .lnav a{color:var(--muted);text-decoration:none;font-size:13px}
+#landing .lnav a:hover{color:var(--text)}
+.lbrand{display:flex;align-items:center;gap:10px;font-weight:700}
+.lhero{max-width:760px;margin:0 auto;padding:56px 24px 40px;text-align:center}
+.leyebrow{display:inline-block;margin:0 0 18px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--accent);background:var(--panel)}
+.lhero h1{margin:0 0 16px;font-size:clamp(30px,5vw,48px);line-height:1.12;letter-spacing:-.02em}
+.lsub{margin:0 auto 32px;max-width:600px;font-size:17px;line-height:1.55;color:var(--muted)}
+.lstart{max-width:520px;margin:0 auto;text-align:left}
+.lstart label{display:block;margin-bottom:8px;font-size:13px;font-weight:600}
+.lrow{display:flex;gap:8px}
+.lrow input{flex:1;min-width:0;padding:12px 14px;font-size:15px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.lrow input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.lgo{padding:12px 20px;font-size:14px;font-weight:700;color:#111;background:var(--accent);border:0;border-radius:8px;cursor:pointer;white-space:nowrap}
+.lgo:hover:not(:disabled){filter:brightness(1.1)}
+.lgo:disabled{opacity:.4;cursor:not-allowed}
+.lgo.sm{padding:7px 14px;font-size:13px}
+:root[data-theme='light'] .lgo{color:#fff}
+.lghost{padding:7px 12px;font-size:13px;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.lghost:hover{color:var(--text);background:var(--panel2)}
+.lerr{min-height:18px;margin:8px 0 0;font-size:12.5px;color:var(--dn)}
+.lnote{margin:4px 0 0;font-size:12px;color:var(--muted);text-align:center}
+.lgrid{max-width:1080px;margin:0 auto;padding:24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.lgrid article{padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.lgrid h3{margin:10px 0 6px;font-size:16px}
+.lgrid p{margin:0;font-size:14px;line-height:1.55;color:var(--muted)}
+.lico{font-size:24px}
+.lfoot{max-width:1080px;margin:0 auto;padding:32px 24px 48px;text-align:center;font-size:12.5px;color:var(--muted)}
+.lmodal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.6);overflow-y:auto}
+.lcard{width:min(560px,100%);padding:26px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.lcard h2{margin:0 0 4px;font-size:22px}
+.lcard h4{margin:18px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.lsub2{margin:0;color:var(--muted);font-size:14px}
+.lcard ul{margin:0;padding-left:18px;font-size:14px;line-height:1.55}
+.lcard li{margin-bottom:6px}
+.llimits{color:var(--muted)}
+.lagree{display:flex;gap:10px;align-items:flex-start;margin:18px 0 14px;font-size:14px;cursor:pointer}
+.lagree input{margin-top:3px}
+.lactions{display:flex;justify-content:flex-end;gap:10px}
+@media (max-width:560px){.lrow{flex-direction:column}}
+
+/* ---------- getting-started tour ---------- */
+.tour{position:fixed;inset:0;z-index:200}
+.tourshade{position:fixed;border-radius:8px;box-shadow:0 0 0 9999px rgba(0,0,0,.62);outline:2px solid var(--accent);transition:all .2s ease;pointer-events:none}
+.tourcard{position:fixed;width:min(340px,calc(100vw - 28px));padding:16px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 48px rgba(0,0,0,.5)}
+.tourcard h3{margin:2px 0 6px;font-size:16px}
+.tourcard p{margin:0 0 14px;font-size:13.5px;line-height:1.5;color:var(--muted)}
+.tourstep{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.touract{display:flex;align-items:center;gap:8px}
+.tourdots{display:flex;gap:4px;margin-right:auto;margin-left:6px}
+.tourdots i{width:6px;height:6px;border-radius:50%;background:var(--line)}
+.tourdots i.on{background:var(--accent)}

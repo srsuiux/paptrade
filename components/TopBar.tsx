@@ -6,6 +6,7 @@ import { setThemePref, type ThemePref } from '@/lib/theme';
 import type { Account } from '@/lib/types';
 import type { DrawStore } from '@/lib/drawStore';
 import AlertsMenu from './AlertsMenu';
+import { TOUR_EVENT } from './Tour';
 
 export interface ViewState { list: boolean; info: boolean; trade: boolean; positions: boolean; tools: boolean }
 export const DEFAULT_VIEW: ViewState = { list: true, info: true, trade: true, positions: true, tools: true };
@@ -17,10 +18,11 @@ type Props = {
   view: ViewState; onView: (k: keyof ViewState) => void; onResetView: () => void;
   layout: 'single' | 'grid'; onLayout: (l: 'single' | 'grid') => void;
   full: boolean; onFull: () => void;
+  user: string; onSignOut: () => void;
 };
 
 /** The one navigation bar: a floating dock at the bottom of the page. Everything generic lives in Settings. */
-export default function TopBar({ feed, acct, store, draw, themePref, onAdd, notesOpen, onNotes, view, onView, onResetView, layout, onLayout, full, onFull }: Props) {
+export default function TopBar({ feed, acct, store, draw, themePref, onAdd, notesOpen, onNotes, view, onView, onResetView, layout, onLayout, full, onFull, user, onSignOut }: Props) {
   const fs = feed.fs;
   const [setOpen, setSetOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -51,6 +53,11 @@ export default function TopBar({ feed, acct, store, draw, themePref, onAdd, note
               {([['light', '☀ Light'], ['black', '☾ Dark'], ['system', '◐ System']] as const).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select></div>
           <button className="srow sbtn" onClick={() => { setSetOpen(false); onFull(); }}><span>{full ? 'Exit full screen' : 'Full screen'}</span><span className="kbd">F</span></button>
+          <button className="srow sbtn" onClick={() => { setSetOpen(false); window.dispatchEvent(new Event(TOUR_EVENT)); }}><span>Take the tour</span></button>
+          <div className="sgroup">Account</div>
+          <div className="srow"><span>Practising as</span><b>{user}</b></div>
+          <button className="srow sbtn" onClick={onSignOut}><span>Sign out</span></button>
+          <div className="note" style={{ padding: '2px 10px 6px', fontSize: 11, color: 'var(--muted)' }}>Your balance, trades and notes stay on this device.</div>
         </div>}
       </div>
     </nav>
