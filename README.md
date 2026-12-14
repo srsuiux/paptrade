@@ -37,8 +37,8 @@ A browser app for practising futures trading with simulated money and live marke
 
 ## Starting out
 
-1. Open the [live app](https://paptrade.vercel.app/). The landing page explains what the app is for.
-2. Choose a username (2 to 20 letters, numbers, spaces, dots, dashes or underscores). There is no password and no sign-up.
+1. Open the [live app](https://paptrade.vercel.app/). The landing page shows what is inside, in dark mode by default. Use the round button at the bottom right to switch between Light, Dark and System.
+2. Press **Start practising**, then choose a username (2 to 20 letters, numbers, spaces, dots, dashes or underscores). There is no password and no sign-up.
 3. Read the short note on what practice trading is for, and what it is not, and confirm it.
 4. You arrive at `/practice-trade`, and a getting-started tour walks through the markets, chart, drawing tools, order panel, positions and dock. Replay it from **Settings → Take the tour**.
 

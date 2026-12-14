@@ -26,8 +26,9 @@ const media = () => window.matchMedia('(prefers-color-scheme: light)');
 function readPref(): ThemePref {
   try { const p = localStorage.getItem(THEME_KEY); if (p === 'light' || p === 'black') return p;
     if (p === 'dark') return 'black';   // the old Dark theme is now Matt black
+    if (p === 'system') return 'system';
   } catch { /* ignore */ }
-  return 'system';
+  return 'black';   // dark is the default until the visitor chooses
 }
 const resolve = (p: ThemePref): Theme => (p === 'system' ? (media().matches ? 'light' : 'black') : p);
 function apply() { document.documentElement.setAttribute('data-theme', resolve(readPref())); }
@@ -43,7 +44,7 @@ function subscribe(fn: () => void) {
 }
 
 export function useTheme() {
-  const snap = useSyncExternalStore(subscribe, () => `${readPref()}:${resolve(readPref())}`, () => 'system:black');
+  const snap = useSyncExternalStore(subscribe, () => `${readPref()}:${resolve(readPref())}`, () => 'black:black');
   useLayoutEffect(() => { apply(); }, [snap]);
   const [pref, theme] = snap.split(':') as [ThemePref, Theme];
   return { pref, theme };

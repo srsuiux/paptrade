@@ -1,97 +1,147 @@
 'use client';
-import { useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { cleanName, startSession } from '@/lib/session';
+import { useEffect, useRef, useState } from 'react';
+import Onboarding from './Onboarding';
+import ThemeFab from './ThemeFab';
 
-const FEATURES: [string, string, string][] = [
-  ['📈', 'Real prices, fake money', 'Crypto is live. Index futures, gold, oil, forex and stocks come from public data, some delayed. You start with $100 of practice money.'],
-  ['🎯', 'Trade with a plan', 'Go long or short with leverage, drag your stop loss and take profit on the chart, and see your liquidation price before you commit.'],
-  ['🪟', 'Four timeframes at once', 'Watch the same market on 1m, 5m, 15m and 1h side by side, so you see the trend and the entry together.'],
-  ['🔔', 'Price alerts with sound', 'Set a level and get a chime when the price reaches it, so you do not have to stare at the screen.'],
-  ['📝', 'A trade journal', 'Write a plan before you trade and a review after, with checklists. Notes sit beside the chart.'],
-  ['🧭', 'Made to be learned from', 'Every trade is logged. Look back at what you did and why, and what you would change.'],
+type Shot = { src: string; alt: string };
+type Feature = { tag: string; title: string; body: string; points: string[]; shot: Shot };
+
+const FEATURES: Feature[] = [
+  { tag: 'Markets', title: 'Real prices across every market', body: 'Crypto is live. Index futures, gold, oil, forex and stocks come from public data. Every market is one click away in a TradingView-style watchlist.',
+    points: ['31 markets in six groups', 'Last price, change and day range at a glance', 'Falls back to simulated prices if a feed is down, and says so'], shot: { src: '/landing/markets-gold.jpg', alt: 'Gold selected in the markets watchlist' } },
+  { tag: 'Charts', title: 'Four timeframes, one screen', body: 'See the trend and the entry together. Watch the same market on 1m, 5m, 15m and 1h side by side, each with its own indicators.',
+    points: ['One chart or a 2×2 grid', 'Drawings and alerts show in every cell', 'Your layout is remembered'], shot: { src: '/landing/grid-2x2.jpg', alt: 'The same market on four timeframes' } },
+  { tag: 'Alerts', title: 'Price alerts that you can hear', body: 'Set a level once and carry on. When the price reaches it you get a toast, a log entry and a sound you choose.',
+    points: ['Chime, bell, beeps or siren, with volume', 'One-tap alerts at ±0.5% and ±1%', 'Click an alert line on the chart to remove it'], shot: { src: '/landing/alerts.jpg', alt: 'The price alerts menu with sound options' } },
+  { tag: 'Journal', title: 'Write the plan before you trade', body: 'Notes opens beside the chart as a block editor. Start from a trade plan or a review template, tick the checklist, and look back at past notes.',
+    points: ['Many notes, searchable, with undo on delete', 'Trade plan and review templates', 'Type / for headings, to-dos, quotes and more'], shot: { src: '/landing/notes.jpg', alt: 'A trade plan note next to the chart' } },
+  { tag: 'Analysis', title: 'Indicators and drawing tools', body: 'EMA, VWAP, Bollinger, RSI, MACD and more. Draw lines, channels and Fibonacci levels, and drag your stop loss and take profit right on the chart.',
+    points: ['Candles, Heikin Ashi, line, area and bars', 'Auto, log and percent scales', 'Export the chart as PNG or CSV'], shot: { src: '/landing/chart-settings.jpg', alt: 'Chart settings with indicators' } },
+  { tag: 'Honest tools', title: 'Models that show their test results', body: 'On crypto you can fit a probability model to past candles. It is tested on candles it did not learn from, and the result is always shown, because these tools are unproven.',
+    points: ['Test results are never hidden', 'Not advice, and labelled that way', 'A tool to think with, not to follow'], shot: { src: '/landing/model-from-history.jpg', alt: 'A probability model fitted to past candles' } },
 ];
 
-const PURPOSE: [string, string][] = [
-  ['Learn by doing, at no cost', 'This is a place to practise opening, sizing and closing trades, so your first mistakes cost nothing.'],
-  ['Build the habit of a plan', 'Decide your entry, stop and target before you click. Write it in Notes. Then check how you did.'],
-  ['Understand risk, especially leverage', 'Leverage makes gains and losses bigger. Watch how fast a small move can reach your stop or your liquidation price.'],
-];
-const LIMITS: string[] = [
-  'No real orders are ever placed and no real money is involved.',
-  'It is not financial advice. The signals, model and news sentiment are unproven and can be wrong.',
-  'Practice is easier than real trading: no nerves, and fills do not slip. A good result here does not promise one with real money.',
-  'Some prices are delayed, and if a feed fails the app switches to simulated prices and says so.',
-  'Your name, balance, trades and notes stay in this browser. Clearing your browser data removes them.',
-];
+const STATS: [string, string][] = [['31', 'markets to practise on'], ['4', 'timeframes at once'], ['$100', 'practice balance to start'], ['0', 'real orders, ever']];
+const STEPS: [string, string][] = [['Choose a name', 'No password and no sign-up. Pick any name and you are in.'], ['Learn the purpose', 'A short note on what practice is for, and what it is not.'], ['Take the tour', 'A one-minute walk through the screen, then trade with practice money.']];
 
 export default function Landing() {
-  const router = useRouter();
-  const [step, setStep] = useState<'home' | 'purpose'>('home');
-  const [raw, setRaw] = useState('');
-  const [err, setErr] = useState('');
-  const [agree, setAgree] = useState(false);
-  const form = useRef<HTMLInputElement>(null);
-  const name = cleanName(raw);
+  const [onboarding, setOnboarding] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const mock = useRef<HTMLDivElement>(null);
 
-  const next = () => {
-    if (!name) { setErr('Use 2 to 20 letters, numbers, spaces, dots, dashes or underscores.'); form.current?.focus(); return; }
-    setErr(''); setStep('purpose');
+  /* reveal sections as they scroll in; flatten and lift the 3D mockup as the page scrolls */
+  useEffect(() => {
+    const r = root.current; if (!r) return;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const els = r.querySelectorAll<HTMLElement>('[data-reveal]');
+    if (calm) { els.forEach(e => e.classList.add('in')); return; }
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { root: r, threshold: 0.15 });
+    els.forEach(e => io.observe(e));
+    let raf = 0;
+    const onScroll = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => mock.current?.style.setProperty('--p', String(Math.min(1, r.scrollTop / 520)))); };
+    r.addEventListener('scroll', onScroll, { passive: true });
+    return () => { io.disconnect(); r.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); };
+  }, []);
+
+  /* the mockup leans toward the pointer */
+  const tilt = (e: React.PointerEvent<HTMLDivElement>) => {
+    const m = mock.current; if (!m || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const b = e.currentTarget.getBoundingClientRect();
+    m.style.setProperty('--mx', String(((e.clientX - b.left) / b.width - 0.5).toFixed(3)));
+    m.style.setProperty('--my', String(((e.clientY - b.top) / b.height - 0.5).toFixed(3)));
   };
-  const go = () => {
-    if (!name || !agree) return;
-    startSession(name);
-    router.replace('/practice-trade');
-  };
+  const rest = () => { mock.current?.style.setProperty('--mx', '0'); mock.current?.style.setProperty('--my', '0'); };
+  const jump = (id: string) => (e: React.MouseEvent) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const start = () => setOnboarding(true);
 
   return (
-    <div id="landing">
+    <div id="landing" ref={root}>
       <header className="lnav">
-        <span className="lbrand"><span className="logo">P</span> Practice Trading</span>
-        <a href="https://github.com/srsuiux/paptrade" target="_blank" rel="noreferrer">GitHub</a>
+        <div className="lnavin">
+          <a className="lbrand" href="#home" onClick={jump('home')}><span className="logo">P</span> Practice Trading</a>
+          <nav aria-label="Page">
+            <a href="#features" onClick={jump('features')}>Features</a>
+            <a href="#how" onClick={jump('how')}>How it works</a>
+            <a href="https://github.com/srsuiux/paptrade" target="_blank" rel="noreferrer">GitHub</a>
+          </nav>
+          <button className="lgo sm" onClick={start}>Start practising</button>
+        </div>
       </header>
 
-      <section className="lhero">
-        <p className="leyebrow">Futures practice, no real money</p>
-        <h1>Practise trading the markets before you risk a dollar.</h1>
-        <p className="lsub">Trade crypto, index futures, gold, oil, forex and stocks on a professional-style chart, with $100 of practice money and real market prices.</p>
-
-        <form className="lstart" onSubmit={e => { e.preventDefault(); next(); }}>
-          <label htmlFor="uname">Choose a username</label>
-          <div className="lrow">
-            <input id="uname" ref={form} value={raw} maxLength={20} autoComplete="off" autoFocus placeholder="for example, sam_trades"
-              onChange={e => { setRaw(e.target.value); setErr(''); }} aria-invalid={!!err} aria-describedby="uerr" />
-            <button type="submit" className="lgo">Start practising →</button>
+      <main id="home">
+        <section className="lhero">
+          <p className="leyebrow">Futures practice · no real money</p>
+          <h1>Practise trading the markets <span>before you risk a dollar.</span></h1>
+          <p className="lsub">A professional-style chart, real market prices and $100 of practice money. Learn to plan, size and manage a trade with nothing at stake.</p>
+          <div className="lcta">
+            <button className="lgo" onClick={start}>Start practising →</button>
+            <a className="lghost big" href="#features" onClick={jump('features')}>See what is inside</a>
           </div>
-          <p id="uerr" className="lerr" role="alert">{err}</p>
-          <p className="lnote">No password and no sign-up. Your name is saved on this device only.</p>
-        </form>
-      </section>
+          <p className="lnote">Free. No sign-up. Nothing places a real order.</p>
 
-      <section className="lgrid" aria-label="Features">
-        {FEATURES.map(([i, t, d]) => <article key={t}><div className="lico" aria-hidden="true">{i}</div><h3>{t}</h3><p>{d}</p></article>)}
-      </section>
-
-      <footer className="lfoot">A learning tool, not financial advice. All money is simulated. Nothing here places a real order.</footer>
-
-      {step === 'purpose' && (
-        <div className="lmodal" role="dialog" aria-modal="true" aria-labelledby="ptitle">
-          <div className="lcard">
-            <h2 id="ptitle">Before you start, {name}</h2>
-            <p className="lsub2">Here is what this app is for, and what it is not.</p>
-            <h4>What it is for</h4>
-            <ul className="lpurpose">{PURPOSE.map(([t, d]) => <li key={t}><b>{t}.</b> {d}</li>)}</ul>
-            <h4>Please keep in mind</h4>
-            <ul className="llimits">{LIMITS.map(l => <li key={l}>{l}</li>)}</ul>
-            <label className="lagree"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} /> I understand this is practice only, and not financial advice.</label>
-            <div className="lactions">
-              <button className="lghost" onClick={() => { setStep('home'); setAgree(false); }}>Back</button>
-              <button className="lgo" disabled={!agree} onClick={go}>Enter the practice screen</button>
+          <div className="stage" onPointerMove={tilt} onPointerLeave={rest} aria-hidden="true">
+            <div className="mock" ref={mock}>
+              <div className="mockwin">
+                <div className="mockbar"><i /><i /><i /><span>paptrade.vercel.app/practice-trade</span></div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/landing/workspace.jpg" width={1477} height={812} alt="" />
+              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="mockfloat f1" src="/landing/alerts.jpg" width={1477} height={812} alt="" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="mockfloat f2" src="/landing/notes.jpg" width={1477} height={812} alt="" />
             </div>
-            <p className="lnote">A short tour of the screen starts when you arrive.</p>
           </div>
+        </section>
+
+        <section className="lstats" aria-label="At a glance">
+          {STATS.map(([n, l]) => <div key={l} data-reveal><b>{n}</b><span>{l}</span></div>)}
+        </section>
+
+        <section id="features" className="lfeat">
+          <div className="lhead" data-reveal><p className="leyebrow">Features</p><h2>Everything you need to practise properly</h2><p className="lsub">Scroll through what is inside.</p></div>
+          {FEATURES.map((f, i) => (
+            <article key={f.title} className={'frow' + (i % 2 ? ' flip' : '')} data-reveal>
+              <div className="ftext">
+                <span className="ftag">{f.tag}</span>
+                <h3>{f.title}</h3>
+                <p>{f.body}</p>
+                <ul>{f.points.map(p => <li key={p}>{p}</li>)}</ul>
+              </div>
+              <figure className="fshot">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={f.shot.src} width={1477} height={812} alt={f.shot.alt} loading="lazy" />
+              </figure>
+            </article>
+          ))}
+        </section>
+
+        <section id="how" className="lhow">
+          <div className="lhead" data-reveal><p className="leyebrow">How it works</p><h2>From first visit to first trade in a minute</h2></div>
+          <ol>{STEPS.map(([t, d], i) => <li key={t} data-reveal><span className="num">{i + 1}</span><h3>{t}</h3><p>{d}</p></li>)}</ol>
+        </section>
+
+        <section className="lfinal" data-reveal>
+          <h2>Make your first mistakes here, where they are free.</h2>
+          <p className="lsub">Start with $100 of practice money and real prices.</p>
+          <button className="lgo" onClick={start}>Start practising →</button>
+        </section>
+      </main>
+
+      <footer className="lfoot">
+        <div className="lfootin">
+          <div className="fcol brandcol">
+            <span className="lbrand"><span className="logo">P</span> Practice Trading</span>
+            <p>Practise futures trading with simulated money and real market prices.</p>
+          </div>
+          <div className="fcol"><h5>Product</h5><a href="#features" onClick={jump('features')}>Features</a><a href="#how" onClick={jump('how')}>How it works</a></div>
+          <div className="fcol"><h5>Project</h5><a href="https://github.com/srsuiux/paptrade" target="_blank" rel="noreferrer">GitHub</a><a href="https://github.com/srsuiux/paptrade#readme" target="_blank" rel="noreferrer">Documentation</a></div>
         </div>
-      )}
+        <p className="fine">A learning tool, not financial advice. All money is simulated and nothing here places a real order. Some prices are delayed.</p>
+      </footer>
+
+      <ThemeFab />
+      {onboarding && <Onboarding onClose={() => setOnboarding(false)} />}
     </div>
   );
 }
