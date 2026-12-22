@@ -1,4 +1,5 @@
 'use client';
+import { kvSet } from '@/lib/localdb';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 type Step = { sel?: string; title: string; body: string; side?: 'left' | 'right' | 'top' | 'bottom' | 'center' };
@@ -34,7 +35,7 @@ export default function Tour() {
     return () => { clearTimeout(t); window.removeEventListener(TOUR_EVENT, again); };
   }, []);
 
-  const finish = useCallback(() => { setOn(false); try { localStorage.setItem(KEY, String(Date.now())); } catch { /* ignore */ } }, []);
+  const finish = useCallback(() => { setOn(false); try { kvSet(KEY, String(Date.now())); } catch { /* ignore */ } }, []);
 
   /* find the box to highlight; a part that is hidden or missing is skipped */
   const measure = useCallback(() => {

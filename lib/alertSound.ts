@@ -1,3 +1,4 @@
+import { kvSet } from '@/lib/localdb';
 // Alert sounds, made with the Web Audio API (no audio files). Browsers only allow sound after the user has clicked something.
 export type SoundKind = 'chime' | 'bell' | 'beep' | 'siren';
 export const SOUNDS: { k: SoundKind; label: string }[] = [
@@ -10,7 +11,7 @@ const DEFAULT: SoundPrefs = { on: true, kind: 'chime', vol: 0.6 };
 export function loadSound(): SoundPrefs {
   try { return { ...DEFAULT, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return DEFAULT; }
 }
-export function saveSound(p: SoundPrefs) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* ignore */ } }
+export function saveSound(p: SoundPrefs) { try { kvSet(KEY, JSON.stringify(p)); } catch { /* ignore */ } }
 
 let ctx: AudioContext | null = null;
 const audio = () => {

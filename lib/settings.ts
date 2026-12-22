@@ -1,3 +1,4 @@
+import { kvSet } from '@/lib/localdb';
 import { DEFAULT_PARAMS, type IndParams } from './indicators';
 
 export type ChartType = 'candles' | 'hollow' | 'bars' | 'line' | 'area' | 'ha';
@@ -44,5 +45,5 @@ export function loadSettings(): ChartSettings {
 }
 export function saveSettings(s: ChartSettings) {
   const v = JSON.stringify(s);   // session copy: this window only. Local copy: what a new window starts from.
-  try { sessionStorage.setItem(KEY, v); localStorage.setItem(KEY, v); } catch { /* ignore */ }
+  try { sessionStorage.setItem(KEY, v); kvSet(KEY, v); } catch { /* ignore */ }
 }

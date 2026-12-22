@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import Trader from '@/components/Trader';
 import { SESSION_COOKIE, readSessionName } from '@/lib/session';
+import LocalDbGate from '@/components/LocalDbGate';
 
 export const metadata: Metadata = { title: 'paptrade' };
 
@@ -11,5 +12,5 @@ export default async function PracticeTrade() {
   const jar = await cookies();
   const user = readSessionName(jar.get(SESSION_COOKIE)?.value);
   if (!user) redirect('/');
-  return <Trader user={user} />;
+  return <LocalDbGate user={user}><Trader user={user} /></LocalDbGate>;
 }

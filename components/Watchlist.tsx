@@ -1,4 +1,5 @@
 'use client';
+import { kvSet, kvRemove } from '@/lib/localdb';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { CATEGORIES, FUT_SYMS, type Category } from '@/lib/config';
 import { fmt } from '@/lib/format';
@@ -46,7 +47,7 @@ export default function Watchlist({ feed, acct, store, draw, onAdd, onSymbol, ch
   const setW = (w: number | null) => {
     const el = document.documentElement.style;
     if (w == null) el.removeProperty('--wl-w'); else el.setProperty('--wl-w', Math.round(w) + 'px');
-    try { if (w == null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, String(Math.round(w))); } catch { /* ignore */ }
+    try { if (w == null) kvRemove(KEY); else kvSet(KEY, String(Math.round(w))); } catch { /* ignore */ }
   };
   useEffect(() => { try { const w = Number(localStorage.getItem(KEY)); if (w > 0) document.documentElement.style.setProperty('--wl-w', w + 'px'); } catch { /* ignore */ } }, []);
   // CSS clamps the result: never wider than 35% of the page, never narrower than the content

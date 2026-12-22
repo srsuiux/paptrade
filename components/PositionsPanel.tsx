@@ -1,4 +1,5 @@
 'use client';
+import { kvSet } from '@/lib/localdb';
 import { useEffect, useState } from 'react';
 import { futOf } from '@/lib/config';
 import { upnl } from '@/lib/engine';
@@ -15,7 +16,7 @@ export default function PositionsPanel({ store, feed, acct, onFocus }: { store: 
   // docked as a slim bar until opened, so the chart gets the height
   const [open, setOpen] = useState(false);
   useEffect(() => { try { setOpen(localStorage.getItem(OPEN_KEY) === '1'); } catch { /* ignore */ } }, []);
-  const show = (v: boolean) => { setOpen(v); try { localStorage.setItem(OPEN_KEY, v ? '1' : ''); } catch { /* ignore */ } };
+  const show = (v: boolean) => { setOpen(v); try { kvSet(OPEN_KEY, v ? '1' : ''); } catch { /* ignore */ } };
   const pick = (t: Tab) => { if (open && t === tab) show(false); else { setTab(t); show(true); } };
   const tabCls = (t: Tab) => 'tab' + (open && tab === t ? ' on' : '');
   const [cat, setCat] = useState<'all' | LogCat>('all');

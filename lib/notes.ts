@@ -1,3 +1,4 @@
+import { kvSet } from '@/lib/localdb';
 // Notes: many pages, each a rich document (stored as HTML). Kept in this browser only.
 export interface NoteDoc {
   id: string; title: string; html: string; created: number; updated: number;   // notes are general: not tied to any market
@@ -21,7 +22,7 @@ export function loadNotes(): NoteDoc[] {
   } catch { /* ignore */ }
   return [];
 }
-export function saveNotes(n: NoteDoc[]) { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch { /* ignore */ } }
+export function saveNotes(n: NoteDoc[]) { try { kvSet(KEY, JSON.stringify(n)); } catch { /* ignore */ } }
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 

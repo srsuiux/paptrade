@@ -1,4 +1,5 @@
 'use client';
+import { kvSet } from '@/lib/localdb';
 import { useEffect, useState, type ReactNode } from 'react';
 import { FEE, RRS, SLS, TEMPLATES } from '@/lib/config';
 import { autoLevels, liqPrice, maxMargin } from '@/lib/engine';
@@ -39,7 +40,7 @@ export default function OrderPanel({ feed, acct, lev, setLev, margin, setMargin,
   useEffect(() => { try { const v = localStorage.getItem(OPEN_KEY); if (v === 'quick' || v === 'order' || v === 'feed' || v === '') setOpen(v || null); } catch { /* ignore */ } }, []);
   const toggle = (id: SecId) => {
     const next = open === id ? null : id; setOpen(next);
-    try { localStorage.setItem(OPEN_KEY, next ?? ''); } catch { /* ignore */ }
+    try { kvSet(OPEN_KEY, next ?? ''); } catch { /* ignore */ }
   };
   const group = { open, toggle };
 

@@ -1,3 +1,4 @@
+import { kvSet } from '@/lib/localdb';
 import { FUT_SYMS, type FutSym } from './config';
 
 const KEY = 'papertrader.custom.v1';
@@ -65,7 +66,7 @@ export async function validateStock(raw: string): Promise<Checked> {
 const listeners = new Set<() => void>();
 export const customCoins = () => FUT_SYMS.filter(f => f.custom);
 export const onCustomChange = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(customCoins())); } catch { /* ignore */ } listeners.forEach(f => f()); };
+const save = () => { try { kvSet(KEY, JSON.stringify(customCoins())); } catch { /* ignore */ } listeners.forEach(f => f()); };
 
 export function addCoin(c: FutSym) { if (!FUT_SYMS.some(f => f.sym === c.sym)) { FUT_SYMS.push(c); save(); } }
 export function removeCoin(sym: string) { const i = FUT_SYMS.findIndex(f => f.sym === sym && f.custom); if (i >= 0) { FUT_SYMS.splice(i, 1); save(); } }

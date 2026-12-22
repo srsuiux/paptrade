@@ -1,4 +1,5 @@
 'use client';
+import { kvSet } from '@/lib/localdb';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 
 /** useState that remembers its value (layout choices). Each window keeps its own copy, so two windows never overwrite each other's layout; a new window starts from the last choice. Loads after mount so the server and first render agree. */
@@ -14,7 +15,7 @@ export function usePersisted<T>(key: string, initial: T): [T, (v: SetStateAction
   const set = useCallback((v: SetStateAction<T>) => {
     const next = typeof v === 'function' ? (v as (p: T) => T)(live.current) : v;
     live.current = next; setVal(next);
-    try { const raw = JSON.stringify(next); sessionStorage.setItem(k, raw); localStorage.setItem(k, raw); } catch { /* ignore */ }
+    try { const raw = JSON.stringify(next); sessionStorage.setItem(k, raw); kvSet(k, raw); } catch { /* ignore */ }
   }, [k]);
   return [val, set, ready];
 }

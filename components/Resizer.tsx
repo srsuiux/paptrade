@@ -1,4 +1,5 @@
 'use client';
+import { kvSet, kvRemove } from '@/lib/localdb';
 import { useEffect, type KeyboardEvent, type PointerEvent } from 'react';
 
 const MIN_CHART = 360;
@@ -9,7 +10,7 @@ export default function Resizer({ target, cssVar, min, max, label }: { target: s
   const apply = (w: number | null) => {
     const root = document.documentElement.style;
     if (w == null) root.removeProperty(cssVar); else root.setProperty(cssVar, w + 'px');
-    try { if (w == null) localStorage.removeItem(key); else localStorage.setItem(key, String(w)); } catch { /* ignore */ }
+    try { if (w == null) kvRemove(key); else kvSet(key, String(w)); } catch { /* ignore */ }
   };
   useEffect(() => { try { const w = Number(localStorage.getItem(key)); if (w >= min && w <= max) document.documentElement.style.setProperty(cssVar, w + 'px'); } catch { /* ignore */ } }, [key, cssVar, min, max]);
 

@@ -1,3 +1,4 @@
+import { kvSet } from '@/lib/localdb';
 import { FEE, SPOT_FEE, START, futOf, spotOf } from './config';
 import { available, dirOf, liqPrice, maxMargin, newAcct } from './engine';
 import { fmt, sgn, usd } from './format';
@@ -26,7 +27,7 @@ export class AccountStore {
   private key = () => 'papertrader.v2.' + (this.mode === 'demo' ? 'demo' : 'live');
   private set(next: Account) {
     this.state = next;
-    try { localStorage.setItem(this.key(), JSON.stringify(next)); } catch { /* ignore */ }
+    try { kvSet(this.key(), JSON.stringify(next)); } catch { /* ignore */ }
     this.listeners.forEach(l => l());
   }
   /** Another window changed the saved account: take it, without writing it back. Returns the unsubscribe. */

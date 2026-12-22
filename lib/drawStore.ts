@@ -1,3 +1,4 @@
+import { kvSet } from '@/lib/localdb';
 import type { Alert, Dash, Drawing, ToolId } from './drawings';
 
 const KEY = 'papertrader.draw.v1';
@@ -47,7 +48,7 @@ export class DrawStore {
     window.addEventListener('storage', on); return () => window.removeEventListener('storage', on);
   }
   private persist() {
-    try { localStorage.setItem(KEY, JSON.stringify({ drawings: this.drawings, alerts: this.alerts, style: this.style, nextId: this.nextId })); } catch { /* ignore */ }
+    try { kvSet(KEY, JSON.stringify({ drawings: this.drawings, alerts: this.alerts, style: this.style, nextId: this.nextId })); } catch { /* ignore */ }
   }
   /** Call BEFORE a user edit so it can be undone. */
   snap() { this.undoStack.push(JSON.stringify(this.drawings)); if (this.undoStack.length > 100) this.undoStack.shift(); this.redoStack = []; }

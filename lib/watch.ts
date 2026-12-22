@@ -1,3 +1,4 @@
+import { kvSet } from '@/lib/localdb';
 // Indicator watch: record every long / short call the indicators make from now on, follow each one with
 // the same simulated exits, and keep score. Nothing here places a trade or touches the account.
 //
@@ -107,7 +108,7 @@ export class WatchStore {
     try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) this.state = { ...fresh(), ...s }; } catch { /* ignore */ }
     this.bump();
   }
-  private save() { try { localStorage.setItem(KEY, JSON.stringify(this.state)); } catch { this.error = 'Browser storage is full: reset the session.'; } this.bump(); }
+  private save() { try { kvSet(KEY, JSON.stringify(this.state)); } catch { this.error = 'Browser storage is full: reset the session.'; } this.bump(); }
 
   /** Called when the app opens: carry on if a session was running. */
   resume() { this.load(); if (this.state.active) this.schedule(); return () => { clearInterval(this.timer); }; }

@@ -1,8 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import Tour from './Tour';
 import { endSession } from '@/lib/session';
+import { signOutLocal } from '@/lib/localdb';
 import Chart, { type ChartHandle } from './Chart';
 import ControlsPanel from './ControlsPanel';
 import DrawToolbar from './DrawToolbar';
@@ -133,6 +135,7 @@ export default function Trader({ user }: { user: string }) {
             <button className={layout === 'single' ? 'on' : ''} title="One chart" onClick={() => setLayout('single')}>One chart</button>
             <button className={layout === 'grid' ? 'on' : ''} title="Four timeframes at once (2×2)" onClick={() => setLayout('grid')}>4 charts</button>
           </div>
+          <Link href="/trade-practice-gamified" className="questlink" title="Trade Quest: practise BTC-PERP and ETH-PERP calls as a game">🏆 Trade Quest</Link>
         </header>
 
         {view === 'futures' ? (
@@ -168,7 +171,7 @@ export default function Trader({ user }: { user: string }) {
           view={vw} onView={k => setVw(v => ({ ...v, [k]: !v[k] }))} layout={layout} onLayout={setLayout}
           onResetView={() => { setVw(DEFAULT_VIEW); setLayout('single'); setNotesOpen(false); }}
           full={full} onFull={toggleFull}
-          user={user} onSignOut={() => { endSession(); router.replace('/'); }} />
+          user={user} onSignOut={async () => { await signOutLocal(); endSession(); router.replace('/'); }} />
                 </DrawToolbar>
                 {layout === 'grid' ? (
                   <ChartGrid feed={feed} store={store} draw={draw} positions={acct.positions} history={acct.history} settings={st} setSettings={setSettings} theme={theme}

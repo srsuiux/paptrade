@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import type { AccountStore } from '@/lib/store';
 import type { MarketFeed } from '@/lib/market';
 import { setThemePref, type ThemePref } from '@/lib/theme';
@@ -7,8 +8,7 @@ import type { Account } from '@/lib/types';
 import type { DrawStore } from '@/lib/drawStore';
 import AlertsMenu from './AlertsMenu';
 import { TOUR_EVENT } from './Tour';
-import ConfirmModal from './ConfirmModal';
-import { wipeAccount } from '@/lib/session';
+import { DatabasePanel } from './LocalDbGate';
 import Icon from './Icon';
 import { usePopPos } from './usePopPos';
 
@@ -31,6 +31,7 @@ export default function TopBar({ feed, acct, store, draw, themePref, onAdd, note
   const [setOpen, setSetOpen] = useState(false), [wipe, setWipe] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const pos = usePopPos(box, setOpen);
+  const streak = useQuestStreak();
   useEffect(() => {
     if (!setOpen) return;
     const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setSetOpen(false); };
@@ -41,17 +42,10 @@ export default function TopBar({ feed, acct, store, draw, themePref, onAdd, note
 
   return (
     <nav id="tbicons" aria-label="Notes, alerts and settings">
-      {wipe && <ConfirmModal danger phrase="RESET" title="Reset your account?" confirm="Erase everything"
-        body="This permanently erases all data for this account on this device. It cannot be undone and cannot be recovered."
-        onCancel={() => setWipe(false)} onConfirm={() => { wipeAccount(); window.location.replace('/'); }}>
-        <ul className="cfmlist">
-          <li>Your balance, open positions and trade history</li>
-          <li>The activity log and every note you wrote</li>
-          <li>Drawings, price alerts and the watch session</li>
-          <li>Coins and stocks you added, layout and settings</li>
-          <li>Your username and sign-in. You will return to the start page.</li>
-        </ul>
-      </ConfirmModal>}
+      {wipe && <DatabasePanel user={user} onClose={() => setWipe(false)} />}
+      <Link href="/trade-practice-gamified" className="ibtn quest" title="Trade Quest: practise BTC and ETH calls as a game" aria-label="Trade Quest">
+        <Icon n="trophy" size={17} />{streak > 0 && <span className="abadge">{streak}</span>}
+      </Link>
       <AlertsMenu feed={feed} draw={draw} store={store} />
       <button className={'ibtn' + (notesOpen ? ' act' : '')} onClick={onNotes} title="Notes" aria-label="Notes" aria-pressed={notesOpen}><Icon n="notes" size={17} /></button>
       <div className="setwrap" ref={box}>
@@ -70,13 +64,23 @@ export default function TopBar({ feed, acct, store, draw, themePref, onAdd, note
             </select></div>
           <button className="srow sbtn" onClick={() => { setSetOpen(false); onFull(); }}><span>{full ? 'Exit full screen' : 'Full screen'}</span><span className="kbd">F</span></button>
           <button className="srow sbtn" onClick={() => { setSetOpen(false); window.dispatchEvent(new Event(TOUR_EVENT)); }}><span>Take the tour</span></button>
+          <Link className="srow sbtn" href="/trade-practice-gamified" onClick={() => setSetOpen(false)}><span>Trade Quest (practice game)</span><span className="kbd">BTC · ETH</span></Link>
           <div className="sgroup">Account</div>
           <div className="srow"><span>Practising as</span><b>{user}</b></div>
           <button className="srow sbtn" onClick={onSignOut}><span>Sign out</span></button>
-          <button className="srow sbtn dngr" onClick={() => { setSetOpen(false); setWipe(true); }}><span>Reset account…</span></button>
-          <div className="note" style={{ padding: '2px 10px 6px', fontSize: 11, color: 'var(--muted)' }}>Your balance, trades and notes stay on this device.</div>
+          <button className="srow sbtn" onClick={() => { setSetOpen(false); setWipe(true); }}><span>Database and backup…</span></button>
+          <div className="note" style={{ padding: '2px 10px 6px', fontSize: 11, color: 'var(--muted)' }}>Everything is saved in a local database on this device.</div>
         </div>}
       </div>
     </nav>
   );
+}
+
+/** Trade Quest's day streak, read after mount so the server and first render agree. */
+function useQuestStreak() {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    try { const g = JSON.parse(localStorage.getItem('papertrader.game.v1') || 'null'); if (g && typeof g.streak === 'number') setN(g.streak); } catch { /* no game yet */ }
+  }, []);
+  return n;
 }

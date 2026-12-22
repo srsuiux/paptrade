@@ -1,7 +1,7 @@
 'use client';
 import Logo from './Logo';
 import { useEffect, useRef, useState } from 'react';
-import Onboarding from './Onboarding';
+import AccountFlow from './AccountFlow';
 import ThemeFab from './ThemeFab';
 
 type Shot = { src: string; alt: string };
@@ -23,7 +23,7 @@ const FEATURES: Feature[] = [
 ];
 
 const STATS: [string, string][] = [['31', 'markets to practise on'], ['4', 'timeframes at once'], ['$100', 'practice balance to start'], ['0', 'real orders, ever']];
-const STEPS: [string, string][] = [['Choose a name', 'No password and no sign-up. Pick any name and you are in.'], ['Learn the purpose', 'A short note on what practice is for, and what it is not.'], ['Take the tour', 'A one-minute walk through the screen, then trade with practice money.']];
+const STEPS: [string, string][] = [['Create a local account', 'A name and an optional password, kept on this device. No email, no server.'], ['Name your database', 'Your trades, notes and game progress are saved in it. Back it up as a file whenever you like.'], ['Take the tour', 'A one-minute walk through the screen, then trade with practice money.']];
 
 export default function Landing() {
   const [onboarding, setOnboarding] = useState(false);
@@ -78,7 +78,7 @@ export default function Landing() {
             <button className="lgo" onClick={start}>Start practising →</button>
             <a className="lghost big" href="#features" onClick={jump('features')}>See what is inside</a>
           </div>
-          <p className="lnote">Free. No sign-up. Nothing places a real order.</p>
+          <p className="lnote">Free and open source. Your data stays on your device. Nothing places a real order.</p>
 
           <div className="stage" onPointerMove={tilt} onPointerLeave={rest} aria-hidden="true">
             <div className="mock" ref={mock}>
@@ -142,7 +142,7 @@ export default function Landing() {
       </footer>
 
       <ThemeFab />
-      {onboarding && <Onboarding onClose={() => setOnboarding(false)} />}
+      {onboarding && <AccountFlow mode={{ kind: 'landing' }} onClose={() => setOnboarding(false)} />}
     </div>
   );
 }
