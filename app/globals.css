@@ -1099,3 +1099,48 @@ a.srow.sbtn{text-decoration:none;color:inherit}
 @media (prefers-reduced-motion:reduce){.af *,.af{animation:none !important;transition:none !important}}
 
 .af-person .af-av.plus{background:var(--panel2);color:var(--text);border:1px dashed var(--muted)}
+
+/* ---------- primary actions: candle green (landing, account flow, tour) ---------- */
+:root{--cta:var(--up);--cta-ink:#04201b}
+:root[data-theme='light']{--cta-ink:#ffffff}
+#landing .lgo:not(.dngr):not(.cfmdanger),.lmodal .lgo:not(.dngr):not(.cfmdanger),:root[data-theme] .tour .lgo,.af-go{
+  color:var(--cta-ink);border:0;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--cta) 88%,#fff) 0%,var(--cta) 55%,color-mix(in srgb,var(--cta) 86%,#000) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 0 1px color-mix(in srgb,var(--cta) 60%,#000),0 8px 24px -8px color-mix(in srgb,var(--cta) 70%,transparent);
+  transition:transform .15s,box-shadow .2s,filter .2s}
+#landing .lgo:not(.dngr):hover:not(:disabled),.tour .lgo:hover:not(:disabled),.af-go:hover:not(:disabled){filter:brightness(1.06);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 0 0 1px color-mix(in srgb,var(--cta) 60%,#000),0 12px 32px -8px color-mix(in srgb,var(--cta) 85%,transparent)}
+.af-go.dim,.af-go:disabled{box-shadow:none;filter:saturate(.4)}
+#landing .leyebrow{color:var(--text)}
+/* account-flow progress follows the same green */
+.af-steps li.done i,.af-steps li.on i::after{background:var(--cta)}
+
+/* ---------- closing banner ---------- */
+#landing .lfinal{position:relative;overflow:hidden;isolation:isolate;padding:72px 24px 64px;border-radius:28px;
+  border:1px solid color-mix(in srgb,var(--cta) 22%,var(--line));
+  background:radial-gradient(520px 240px at 50% 112%,color-mix(in srgb,var(--cta) 26%,transparent),transparent 70%),
+             radial-gradient(700px 300px at 50% -20%,color-mix(in srgb,var(--text) 6%,transparent),transparent 70%),var(--panel)}
+#landing .lfinal::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:48px 48px;
+  mask-image:radial-gradient(ellipse 70% 80% at 50% 50%,#000 20%,transparent 75%);-webkit-mask-image:radial-gradient(ellipse 70% 80% at 50% 50%,#000 20%,transparent 75%);opacity:.5}
+.lfinal-chart{position:absolute;left:0;right:0;bottom:0;width:100%;height:62%;z-index:-1;opacity:.22;pointer-events:none;
+  mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
+.lfinal-chart .u{stroke:var(--up);fill:var(--up)} .lfinal-chart .d{stroke:var(--dn);fill:var(--dn)}
+.lfinal-chart line{stroke-width:1.5;vector-effect:non-scaling-stroke}
+.lfinal-in{position:relative;max-width:640px;margin:0 auto}
+.lfinal-tag{display:inline-flex;align-items:center;gap:8px;margin:0 0 20px;padding:5px 12px 5px 10px;border-radius:999px;font-size:12px;color:var(--text);
+  border:1px solid color-mix(in srgb,var(--cta) 35%,var(--line));background:color-mix(in srgb,var(--cta) 8%,var(--panel))}
+.lfinal-tag i{width:7px;height:7px;border-radius:50%;background:var(--cta);box-shadow:0 0 0 0 color-mix(in srgb,var(--cta) 60%,transparent);animation:lLive 2s ease-out infinite}
+@keyframes lLive{to{box-shadow:0 0 0 8px transparent}}
+#landing .lfinal h2{font-size:clamp(28px,4.4vw,46px);letter-spacing:-.025em}
+#landing .lfinal h2 span{display:block;color:var(--cta)}
+#landing .lfinal .lsub{margin-bottom:28px}
+.lfinal-facts{display:flex;justify-content:center;gap:0;list-style:none;margin:0 auto 30px;padding:0;max-width:520px;
+  border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--bg) 55%,transparent);backdrop-filter:blur(6px)}
+.lfinal-facts li{flex:1;display:flex;flex-direction:column;gap:2px;padding:14px 10px}
+.lfinal-facts li+li{border-left:1px solid var(--line)}
+.lfinal-facts b{font-size:20px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.lfinal-facts span{font-size:12px;color:var(--muted)}
+#landing .lfinal .lcta{margin:0}
+@media (max-width:560px){.lfinal-facts{flex-direction:column}.lfinal-facts li+li{border-left:0;border-top:1px solid var(--line)}}
+@media (prefers-reduced-motion:reduce){.lfinal-tag i{animation:none}}

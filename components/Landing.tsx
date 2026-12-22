@@ -25,6 +25,26 @@ const FEATURES: Feature[] = [
 const STATS: [string, string][] = [['31', 'markets to practise on'], ['4', 'timeframes at once'], ['$100', 'practice balance to start'], ['0', 'real orders, ever']];
 const STEPS: [string, string][] = [['Create a local account', 'A name and an optional password, kept on this device. No email, no server.'], ['Name your database', 'Your trades, notes and game progress are saved in it. Back it up as a file whenever you like.'], ['Take the tour', 'A one-minute walk through the screen, then trade with practice money.']];
 
+/* A quiet rising candle chart behind the closing banner: drawn once, from a fixed seed, so it never changes between visits. */
+const CANDLES = (() => {
+  let seed = 7, price = 70; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  return Array.from({ length: 34 }, (_, i) => {
+    const o = price, c = o + (rnd() - 0.38) * 9, h = Math.max(o, c) + rnd() * 4, l = Math.min(o, c) - rnd() * 4;
+    price = c; return { x: 8 + i * 24, o, c, h, l };
+  });
+})();
+function FinalCandles() {
+  const lo = Math.min(...CANDLES.map(k => k.l)), hi = Math.max(...CANDLES.map(k => k.h)), y = (v: number) => 230 - ((v - lo) / (hi - lo)) * 200;
+  return (
+    <svg className="lfinal-chart" viewBox="0 0 824 240" preserveAspectRatio="none" aria-hidden="true">
+      {CANDLES.map(k => {
+        const up = k.c >= k.o, top = y(Math.max(k.o, k.c)), bot = y(Math.min(k.o, k.c));
+        return <g key={k.x} className={up ? 'u' : 'd'}><line x1={k.x + 6} x2={k.x + 6} y1={y(k.h)} y2={y(k.l)} /><rect x={k.x} y={top} width="12" height={Math.max(2, bot - top)} rx="1.5" /></g>;
+      })}
+    </svg>
+  );
+}
+
 export default function Landing() {
   const [onboarding, setOnboarding] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -123,9 +143,21 @@ export default function Landing() {
         </section>
 
         <section className="lfinal" data-reveal>
-          <h2>Make your first mistakes here, where they are free.</h2>
-          <p className="lsub">Start with $100 of practice money and real prices.</p>
-          <button className="lgo" onClick={start}>Start practising →</button>
+          <FinalCandles />
+          <div className="lfinal-in">
+            <p className="lfinal-tag"><i aria-hidden="true" /> Practice account · ready in a minute</p>
+            <h2>Make your first mistakes here, <span>where they are free.</span></h2>
+            <p className="lsub">Start with $100 of practice money and real prices.</p>
+            <ul className="lfinal-facts">
+              <li><b>$100</b><span>practice balance</span></li>
+              <li><b>Live</b><span>public market prices</span></li>
+              <li><b>0</b><span>real orders, ever</span></li>
+            </ul>
+            <div className="lcta">
+              <button className="lgo" onClick={start}>Start practising →</button>
+              <a className="lghost big" href="#features" onClick={jump('features')}>See what is inside</a>
+            </div>
+          </div>
         </section>
       </main>
 

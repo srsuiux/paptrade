@@ -1,6 +1,6 @@
 'use client';
 import { useLayoutEffect, useSyncExternalStore } from 'react';
-import { THEME_KEY } from './themeScript';
+import { LANDING_THEME_KEY, THEME_KEY } from './themeScript';
 
 export type ThemePref = 'light' | 'black' | 'system';
 export type Theme = 'light' | 'black';
@@ -23,8 +23,11 @@ export type Palette = typeof CANVAS.black;
 const listeners = new Set<() => void>();
 const media = () => window.matchMedia('(prefers-color-scheme: light)');
 
+/** On the landing page the choice is kept for the visit only, so it always opens dark. */
+const store = (): [Storage, string] => (location.pathname === '/' ? [sessionStorage, LANDING_THEME_KEY] : [localStorage, THEME_KEY]);
+
 function readPref(): ThemePref {
-  try { const p = localStorage.getItem(THEME_KEY); if (p === 'light' || p === 'black') return p;
+  try { const [st, key] = store(); const p = st.getItem(key); if (p === 'light' || p === 'black') return p;
     if (p === 'dark') return 'black';   // the old Dark theme is now Matt black
     if (p === 'system') return 'system';
   } catch { /* ignore */ }
@@ -34,7 +37,7 @@ const resolve = (p: ThemePref): Theme => (p === 'system' ? (media().matches ? 'l
 function apply() { document.documentElement.setAttribute('data-theme', resolve(readPref())); }
 
 export function setThemePref(p: ThemePref) {
-  try { localStorage.setItem(THEME_KEY, p); } catch { /* ignore */ }
+  try { const [st, key] = store(); st.setItem(key, p); } catch { /* ignore */ }
   apply(); listeners.forEach(l => l());
 }
 function subscribe(fn: () => void) {
