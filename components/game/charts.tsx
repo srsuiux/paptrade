@@ -38,7 +38,7 @@ export function Spark({ sym, feed, now, secs, lo, hi, preview, start, end, froze
   sym: GSym; feed: Feed; now: number; secs: number; lo: number | null; hi: number | null;
   preview: boolean; start: number | null; end: number | null; frozen: boolean; chart: ChartKind; candleMs: number; others?: OtherLine[];
 }) {
-  const W = 1000, H = 320, padY = 26;
+  const W = 1000, H = 360, padY = 30;
   const uid = useId().replace(/[:]/g, '');
   const dom = useRef<{ mn: number; mx: number; sym: GSym } | null>(null);
 
@@ -55,16 +55,17 @@ export function Spark({ sym, feed, now, secs, lo, hi, preview, start, end, froze
   const otherVals = others.flatMap(o => [o.lo, o.hi]).filter((v): v is number => v != null);
   const vals = pts.map(p => p.p).concat(lo != null ? [lo] : [], hi != null ? [hi] : [], otherVals);
   let need0 = Math.min(...vals), need1 = Math.max(...vals);
-  const minSpan = last * feed.sig[sym] * Math.sqrt(secs) * 4;          // never zoom in past a few typical moves
+  const minSpan = last * feed.sig[sym] * Math.sqrt(secs) * 2.6;          // never zoom in past a few typical moves
   if (need1 - need0 < minSpan) { const m = (need0 + need1) / 2; need0 = m - minSpan / 2; need1 = m + minSpan / 2; }
   const d0 = dom.current, span = need1 - need0;
   if (!d0 || d0.sym !== sym || need0 < d0.mn || need1 > d0.mx || d0.mx - d0.mn > span * 2.2) {
-    dom.current = { mn: need0 - span * 0.2, mx: need1 + span * 0.2, sym };
+    dom.current = { mn: need0 - span * 0.12, mx: need1 + span * 0.12, sym };
   }
   const { mn, mx } = dom.current!;
   const x = (t: number) => ((t - x0) / (x1 - x0)) * W;
   const y = (v: number) => padY + (1 - (v - mn) / (mx - mn)) * (H - padY * 2);
 
+  const grid = niceTicks(mn, mx, 5);
   const xy = pts.map(p => [Math.max(0, x(p.t)), y(p.p)] as const);
   const line = xy.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)},${py.toFixed(1)}`).join('');
   const [lastX, lastY] = xy[xy.length - 1];
@@ -87,11 +88,13 @@ export function Spark({ sym, feed, now, secs, lo, hi, preview, start, end, froze
         <defs>
           <clipPath id={`w${uid}`}>{winRects.map(([y0, h], i) => <rect key={i} x="0" y={y0} width={W} height={Math.max(0, h)} />)}</clipPath>
           <clipPath id={`l${uid}`}>{lossRects.map(([y0, h], i) => <rect key={i} x="0" y={y0} width={W} height={Math.max(0, h)} />)}</clipPath>
-          <linearGradient id={`gw${uid}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" className="gm-stop-win" stopOpacity=".42" /><stop offset="1" className="gm-stop-win" stopOpacity=".06" /></linearGradient>
-          <linearGradient id={`gl${uid}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" className="gm-stop-loss" stopOpacity=".06" /><stop offset="1" className="gm-stop-loss" stopOpacity=".42" /></linearGradient>
+          <linearGradient id={`gw${uid}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" className="gm-stop-win" stopOpacity=".6" /><stop offset="1" className="gm-stop-win" stopOpacity=".04" /></linearGradient>
+          <linearGradient id={`gl${uid}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" className="gm-stop-loss" stopOpacity=".04" /><stop offset="1" className="gm-stop-loss" stopOpacity=".6" /></linearGradient>
           <linearGradient id={`gn${uid}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" className="gm-stop-ink" stopOpacity=".14" /><stop offset="1" className="gm-stop-ink" stopOpacity="0" /></linearGradient>
           <pattern id={`f${uid}`} width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="14" className="gm-hatch" /></pattern>
         </defs>
+
+        {grid.map(v => <line key={v} x1="0" x2={W} y1={y(v)} y2={y(v)} className="gm-grid" vectorEffect="non-scaling-stroke" />)}
 
         {/* the time still to run, up to the finish line */}
         <rect x={lastX} y="0" width={Math.max(0, finX - lastX)} height={H} fill={`url(#f${uid})`} className="gm-future" />
@@ -142,7 +145,8 @@ export function Spark({ sym, feed, now, secs, lo, hi, preview, start, end, froze
         <line x1={finX} x2={finX} y1="0" y2={H} className="gm-finish" vectorEffect="non-scaling-stroke" />
       </svg>
 
-      <span className="gm-finlbl" style={{ left: pct(finX, W) }}>{frozen ? 'Settled' : start ? `Finish · ${clock(left)}` : `Finish · ${durShort(secs)} after you buy`}</span>
+      {grid.map(v => <span key={v} className="gm-gridlbl" style={{ top: pct(y(v), H) }}>{money(v)}</span>)}
+      <span className="gm-finlbl" style={{ left: pct(finX, W) }}>{frozen ? 'Settled' : start ? 'Finish' : `Finish · ${durShort(secs)} after you buy`}</span>
       <span className={'gm-nowdot ' + tone} style={{ left: pct(lastX, W), top: pct(lastY, H) }} />
       <span className={'gm-tag ' + tone} style={{ left: `calc(${pct(lastX, W)} + 14px)`, top: pct(lastY, H) }}>{money(last)}</span>
       {lo != null && !preview && Math.abs(ly - lastY) > 20 && <span className="gm-tag line edge" style={{ top: pct(ly, H) }}>{money(lo)}</span>}
@@ -183,7 +187,7 @@ function niceTicks(mn: number, mx: number, n = 5) {
 const hhmm = (t: number, sec: number) => new Date(t).toLocaleTimeString([], sec >= 3600 ? { month: 'short', day: 'numeric', hour: '2-digit' } as Intl.DateTimeFormatOptions : { hour: '2-digit', minute: '2-digit' });
 
 /** Minutes-to-hours candles for the same market, so you can read the bigger picture before a call.
- *  The last candle follows the live price. Hover to read a candle; your lines to beat are drawn in yellow. */
+ *  The last candle follows the live price. Hover to read a candle; your lines to beat are drawn in gold. */
 export function HistoryChart({ sym, feed, tf, chart, lines }: { sym: GSym; feed: Feed; tf: HistTf; chart: ChartKind; lines: number[] }) {
   const sec = HIST_TFS.find(t => t.k === tf)!.sec;
   const [data, setData] = useState<{ key: string; candles: Candle[]; source: string } | null>(null);

@@ -13,10 +13,10 @@ const shuffle = <T,>(a: T[]) => { const b = [...a]; for (let i = b.length - 1; i
 
 type Verdict = { ok: boolean; explain: string } | null;
 
-export function CourseLesson({ li, g, feed, update, onExit, onNext, setStepUrl, startAt }: {
+export function CourseLesson({ li, g, feed, update, onExit, onNext, onStep, startAt }: {
   li: number; g: GameState; feed: Feed; startAt: number;
   update: (fn: (s: GameState) => GameState) => void; onExit: () => void; onNext: (() => void) | null;
-  setStepUrl: (step: number) => void;
+  onStep: (step: number) => void;
 }) {
   const lesson = COURSE.lessons[li];
   const [queue, setQueue] = useState<number[]>(() => lesson.steps.map((_, i) => i).slice(Math.min(startAt, lesson.steps.length - 1)));
@@ -35,7 +35,7 @@ export function CourseLesson({ li, g, feed, update, onExit, onNext, setStepUrl, 
   const skipped = Math.min(startAt, lesson.steps.length - 1);   // steps already done before a reload
   const total = queue.length + skipped, at = pos + skipped;
 
-  useEffect(() => { if (firstPass && si != null) setStepUrl(si); }, [si, firstPass, setStepUrl]);
+  useEffect(() => { if (firstPass && si != null) onStep(si); }, [si, firstPass, onStep]);
 
   const check = (ok: boolean, explain: string) => {
     setVerdict({ ok, explain });

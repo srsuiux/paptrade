@@ -11,8 +11,9 @@ import { ChartPicker, GIcon, KIND_LABEL, mmss, money, pts, setSound, sfx, signed
 import { Lesson } from './Lesson';
 import { CourseLesson } from './CourseLesson';
 import { COURSE, cLessonIndex, courseUnlocked } from '@/lib/course';
+import { closeRun, getRun, openRun, setRunAt } from '@/lib/runs';
 
-// Three colours only: win (candle green), loss (candle red), neutral (yellow). Everything else is grey.
+// Three colours only: win (Duolingo green), loss (candle red), neutral (gold). Everything else is grey.
 
 const HEART_REFILL_COST = 300;   // points to refill hearts
 const DAILY_REFILL = 500;        // free points once a day when you are nearly broke
@@ -22,31 +23,43 @@ const DAILY_REFILL = 500;        // free points once a day when you are nearly b
 export default function GameApp({ user }: { user: string }) {
   const feed = useGameFeed();
   const [g, setG] = useState<GameState | null>(null);
-  const [play, setPlay] = useState<{ u: number; l: number } | null>(null);
-  const [course, setCourse] = useState<{ li: number; step: number } | null>(null);   // ?course=c1-2&step=4
+  const [play, setPlay] = useState<{ u: number; l: number; token: string } | null>(null);
+  const [course, setCourse] = useState<{ li: number; step: number; token: string } | null>(null);
+  const gRef = useRef(g); gRef.current = g;
 
-  // The open lesson lives in the address bar (?lesson=u1-2), so a reload, a bookmark or a shared link opens it again.
+  // The open lesson is kept in the address bar as a private token (?run=Qm3x…), so a reload opens it again.
+  // The link never names the lesson or the call, and it only means something on this device: a typed, guessed or old
+  // readable link (?lesson=u1-4, ?course=c1-2&step=3) opens the path, so a locked lesson cannot be reached by editing the URL.
   useEffect(() => {
     const gs = loadGame(); setG(gs);
-    const want = parseSlug(new URLSearchParams(window.location.search).get('lesson'));
-    if (want && unlocked(gs, want.u, want.l) && (gs.hearts > 0 || loadSnap(want.u, want.l))) setPlay(want);
-    else if (want) setUrl(null);
-    const readCourse = () => {
-      const sp = new URLSearchParams(window.location.search), li = cLessonIndex(sp.get('course') ?? '');
-      return li >= 0 ? { li, step: Math.max(0, (+(sp.get('step') ?? 1) || 1) - 1) } : null;
+    const fromUrl = (st: GameState) => {
+      const token = new URLSearchParams(window.location.search).get('run'), rec = getRun(token);
+      if (!rec || !token) return { play: null, course: null };
+      if (rec.k === 'lesson') {
+        const w = parseSlug(rec.id);
+        if (w && unlocked(st, w.u, w.l) && (st.hearts > 0 || loadSnap(w.u, w.l))) return { play: { ...w, token }, course: null };
+      } else {
+        const li = cLessonIndex(rec.id);
+        if (li >= 0 && courseUnlocked(st.stars, li)) return { play: null, course: { li, step: Math.max(0, rec.at | 0), token } };
+      }
+      return { play: null, course: null };
     };
-    const wc = readCourse();
-    if (wc && courseUnlocked(gs.stars, wc.li)) setCourse(wc); else if (wc) setUrl(null);
-    const onPop = () => { setPlay(parseSlug(new URLSearchParams(window.location.search).get('lesson'))); setCourse(readCourse()); };
+    const first = fromUrl(gs);
+    setPlay(first.play); setCourse(first.course);
+    if (!first.play && !first.course && window.location.search) setUrl(null);   // clear anything that did not open a run
+    const onPop = () => { const n = fromUrl(gRef.current ?? gs); setPlay(n.play); setCourse(n.course); };
     window.addEventListener('popstate', onPop); return () => window.removeEventListener('popstate', onPop);
   }, []);
-  const open = (u: number, l: number) => { clearSnap(); setUrl(lessonSlug(u, l), true); setPlay({ u, l }); };
-  const close = () => { clearSnap(); setUrl(null); setPlay(null); };
-  const openCourse = (li: number) => { setCourseUrl(li, 0, true); setCourse({ li, step: 0 }); window.scrollTo(0, 0); };
-  const closeCourse = () => { setUrl(null); setCourse(null); };
-  // the step goes in the address bar from an effect, never from inside a state update (Next's router would update mid-render)
+  const open = (u: number, l: number) => { clearSnap(); const token = openRun('lesson', lessonSlug(u, l)); setUrl(token, true); setPlay({ u, l, token }); };
+  const close = () => { if (play) closeRun(play.token); clearSnap(); setUrl(null); setPlay(null); };
+  const openCourse = (li: number) => {
+    if (course) closeRun(course.token);
+    const token = openRun('course', COURSE.lessons[li].id, 0); setUrl(token, true); setCourse({ li, step: 0, token }); window.scrollTo(0, 0);
+  };
+  const closeCourse = () => { if (course) closeRun(course.token); setUrl(null); setCourse(null); };
+  // the step is noted from an effect, never from inside a state update (Next's router would update mid-render)
   const courseRef = useRef(course); courseRef.current = course;
-  const courseStep = useCallback((step: number) => { const c = courseRef.current; if (c) setCourseUrl(c.li, step, false); }, []);
+  const courseStep = useCallback((step: number) => { const c = courseRef.current; if (c) setRunAt(c.token, step); }, []);
   useEffect(() => { if (g) { saveGame(g); setSound(g.prefs.sound); } }, [g]);
   // another tab changed the game (points, hearts, stars): take its version
   useEffect(() => {
@@ -63,23 +76,18 @@ export default function GameApp({ user }: { user: string }) {
   return (
     <div className="gm">
       {course
-        ? <CourseLesson key={'c' + course.li} li={course.li} startAt={course.step} g={g} feed={feed} update={update} onExit={closeCourse} setStepUrl={courseStep}
+        ? <CourseLesson key={course.token} li={course.li} startAt={course.step} g={g} feed={feed} update={update} onExit={closeCourse} onStep={courseStep}
             onNext={course.li + 1 < COURSE.lessons.length ? () => openCourse(course.li + 1) : null} />
         : play
-        ? <Lesson key={`${play.u}-${play.l}`} u={play.u} l={play.l} g={g} update={update} feed={feed} onExit={close} setUrl={setUrl} />
+        ? <Lesson key={play.token} u={play.u} l={play.l} g={g} update={update} feed={feed} onExit={close} token={play.token} />
         : <Home g={g} user={user} feed={feed} now={now} update={update} onStart={open} onCourse={openCourse} />}
     </div>
   );
 }
 
-function setCourseUrl(li: number, step: number, push: boolean) {
-  const url = `${window.location.pathname}?course=${COURSE.lessons[li].id}${step ? `&step=${step + 1}` : ''}`;
-  if (push) window.history.pushState(null, '', url); else window.history.replaceState(null, '', url);
-}
-
-function setUrl(slug: string | null, push = false, call?: number) {
-  const q = slug ? `?lesson=${slug}${call ? `&call=${call}` : ''}` : '';
-  const url = window.location.pathname + q;
+/** Put a run's private token in the address bar (or clear it). Nothing readable goes in the URL. */
+function setUrl(token: string | null, push = false) {
+  const url = window.location.pathname + (token ? `?run=${token}` : '');
   if (url === window.location.pathname + window.location.search) return;
   if (push) window.history.pushState(null, '', url); else window.history.replaceState(null, '', url);
 }

@@ -20,11 +20,11 @@ export const QTYS = [1, 5, 10];
 
 export const UNITS: Unit[] = [
   { id: 'u1', title: 'BTC-PERP: up or down', sub: 'Call the next move', sym: 'BTC', kind: 'updown', secs: 15, color: '#f7931a',
-    tip: ['A contract pays 100 points if you are right and 0 if you are wrong.', 'Up or down starts near 50¢: a coin flip. Your edge is reading momentum.', 'If the price ends exactly where it started, you get your points back.'] },
+    tip: ['A contract pays 100 points if you are right and 0 if you are wrong.', 'Up or down sits near 50¢, a coin flip, so each side pays about 1.9x. Your edge is reading momentum.', 'If the price ends exactly where it started, you get your points back.'] },
   { id: 'u2', title: 'ETH-PERP: up or down', sub: 'Same game, a livelier coin', sym: 'ETH', kind: 'updown', secs: 30, color: '#8e9bff',
     tip: ['ETH often moves more than BTC in percent terms.', 'A longer window gives the price more time to wander from where it started.', 'Cash out early to lock in a gain, or to cut a loss before it reaches zero.'] },
   { id: 'u3', title: 'BTC-PERP: price strikes', sub: 'Will it close above the line?', sym: 'BTC', kind: 'strike', secs: 30, color: '#f7931a',
-    tip: ['The price of YES is the market\u2019s guess at the chance, in cents. 70¢ means about 70%.', 'Cheap contracts pay more when they win, and they lose more often.', 'YES at 30¢ wins 70 points; NO at 70¢ wins only 30. The risk is the same story turned round.'] },
+    tip: ['The price of YES is the market\u2019s guess at the chance, in cents. 70¢ means about 70%.', 'A winning contract pays 100 ÷ its price: 80¢ pays 1.25x, 20¢ pays 5x. Cheap contracts pay more and lose more often.', 'Every price has a small spread, so YES and NO together cost a little over 100¢. That gap is what a market charges you to trade.'] },
   { id: 'u4', title: 'ETH-PERP: price strikes', sub: 'One line to beat', sym: 'ETH', kind: 'strike', secs: 60, color: '#8e9bff',
     tip: ['Prices move while you decide: a good price can be gone in a second.', 'The further the line from the price, the closer its contract is to 0¢ or 100¢.', 'Being right at 90¢ earns little. Being wrong at 90¢ costs a lot.'] },
   { id: 'u5', title: 'Mixed: ranges', sub: 'Will it stay inside the band?', sym: 'mix', kind: 'range', secs: 60, color: '#19d3a2',
@@ -63,21 +63,7 @@ function cleanPrefs(p: Partial<Prefs> | undefined): Prefs {
   return { secs, qty, sound: typeof p?.sound === 'boolean' ? p.sound : DEFAULT_PREFS.sound, chart, candle, histTf };
 }
 
-/* ---------- maths: chance that the price ends above a level ---------- */
-
-function erf(x: number) {   // Abramowitz and Stegun 7.1.26
-  const s = Math.sign(x); x = Math.abs(x);
-  const t = 1 / (1 + 0.3275911 * x);
-  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
-  return s * y;
-}
-const cdf = (z: number) => 0.5 * (1 + erf(z / Math.SQRT2));
-
-/** Chance (0..1) that price S ends above K after t seconds, with volatility sig per square-root second (random walk, no drift). */
-export function pAbove(S: number, K: number, sig: number, t: number) {
-  if (t <= 0.05) return S > K ? 1 : S < K ? 0 : 0.5;
-  return cdf(Math.log(S / K) / (sig * Math.sqrt(t)));
-}
+/* The chance, price and payout of a contract are worked out in lib/odds.ts. */
 
 export interface Question {
   kind: Kind; sym: GSym; secs: number;
@@ -85,14 +71,6 @@ export interface Question {
   hi: number | null;   // top of a range
   text: string;
 }
-
-/** Chance that YES wins now. */
-export function yesChance(q: Question, S: number, sig: number, t: number) {
-  if (q.kind === 'range' && q.lo != null && q.hi != null) return Math.max(0, pAbove(S, q.lo, sig, t) - pAbove(S, q.hi, sig, t));
-  return pAbove(S, q.lo ?? S, sig, t);
-}
-/** Price in cents, 1 to 99, as a contract market would show it. */
-export const cents = (p: number) => Math.max(1, Math.min(99, Math.round(p * 100)));
 
 /** Did YES win at settlement? null means a tie (points back). */
 export function yesWins(q: Question, final: number): boolean | null {
@@ -115,7 +93,8 @@ export function makeQuestion(u: Unit, prices: Record<GSym, number | null>, sigs:
   const name = GSYMS[sym].name, dur = durLong(secs);
   if (u.kind === 'updown') return { kind: 'updown', sym, secs, lo: null, hi: null, text: `Will ${name} be higher in ${dur}?` };
   if (u.kind === 'strike') {
-    const off = (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.9) * move;
+    // from lines right next to the price (about 50/50) out to long shots and near-certainties (about 1.03x), like a real set of markets
+    const off = (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.pow(Math.random(), 1.5) * 2.4) * move;
     const K = Math.round((S + off) / step) * step;
     return { kind: 'strike', sym, secs, lo: K, hi: null, text: `Will ${name} be above ${fmtK(K)} in ${dur}?` };
   }

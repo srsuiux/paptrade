@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CANDLE_SIZES, CHART_KINDS, candleSecs, clock, durShort, type CandlePref, type GSym, type Prefs } from '@/lib/game';
 import { priceAt, type Feed, type Pt } from '@/lib/gameFeed';
 
-// Three colours only: win (candle green), loss (candle red), neutral (yellow). Everything else is grey.
+// Three colours only: win (Duolingo green), loss (candle red), neutral (gold). Everything else is grey.
 
 /* ---------- small helpers ---------- */
 

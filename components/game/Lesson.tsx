@@ -1,12 +1,14 @@
 'use client';
 // A lesson: ROUNDS calls on BTC-PERP / ETH-PERP. Calls can overlap: buy a new one while others are still running.
-// Layout: live call chart | history chart, then the ticket | your open calls, then the call history.
+// Layout: live call chart | history chart, your open calls, the call history, and a dock at the bottom to place the next call.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   GSYMS, MAX_HEARTS, ROUNDS, SNAP_KEY, TAB_ID, UNITS, HIST_TFS, LOG_MAX,
-  callSecs, candleSecs, cents, durLong, durShort, lessonId, lessonSlug, loadSnap, makeQuestion, saveSnap, starsFor, today, yesChance, yesWins,
+  callSecs, candleSecs, durLong, durShort, lessonId, loadSnap, makeQuestion, saveSnap, starsFor, today, yesWins,
   type Call, type GameState, type OpenCall, type Prefs, type Question, type Settled,
 } from '@/lib/game';
+import { fairChance, fmtX, modelFor, quote } from '@/lib/odds';
+import { setRunAt } from '@/lib/runs';
 import { priceAt, type Feed } from '@/lib/gameFeed';
 import { ChartPicker, Confetti, GIcon, Price, Ring, money, pick, pts, sfx, signed, useNow } from './ui';
 import { HistoryChart, Spark } from './charts';
@@ -17,10 +19,10 @@ const TOAST_MS = 5000;
 
 type Phase = 'intro' | 'play' | 'done' | 'failed';
 
-export function Lesson({ u, l, g, update, feed, onExit, setUrl }: {
+export function Lesson({ u, l, g, update, feed, onExit, token }: {
   u: number; l: number; g: GameState; feed: Feed;
   update: (fn: (s: GameState) => GameState) => void; onExit: () => void;
-  setUrl: (slug: string | null, push?: boolean, call?: number) => void;
+  token: string;   // this run's private link token (the address bar never names the lesson or the call)
 }) {
   const unit = UNITS[u];
   const secs = callSecs(unit, g.prefs);
@@ -52,26 +54,31 @@ export function Lesson({ u, l, g, update, feed, onExit, setUrl }: {
     window.addEventListener('storage', on); return () => window.removeEventListener('storage', on);
   }, []);
 
-  // keep the lesson saved, and the progress in the address bar
+  // keep the lesson saved, and note how far this private link has got
   useEffect(() => {
     if (elsewhere) return;
     saveSnap({ v: 2, u, l, run, phase, q, qty, open, settled, placed, results, tally, stars, focus, nextId });
-    setUrl(lessonSlug(u, l), false, phase === 'intro' ? undefined : Math.min(placed + (open.length ? 0 : 1), ROUNDS));
-  }, [u, l, run, phase, q, qty, open, settled, placed, results, tally, stars, focus, nextId, elsewhere, setUrl]);
+    setRunAt(token, phase === 'intro' ? 0 : Math.min(placed + (open.length ? 0 : 1), ROUNDS));
+  }, [u, l, run, phase, q, qty, open, settled, placed, results, tally, stars, focus, nextId, elsewhere, token]);
 
   const newQuestion = useCallback(() => setQ(makeQuestion(unit, feed.price, feed.sig, secs)), [unit, feed.price, feed.sig, secs]);
   useEffect(() => { if (phase === 'play' && !q && feed.price.BTC != null) newQuestion(); }, [phase, q, feed.price.BTC, newQuestion]);
   const begin = () => { sfx('tap'); newQuestion(); setPhase('play'); };
 
   /* ---- prices ---- */
+  // odds: a fair chance from live volatility and momentum (lib/odds.ts), then a price with a small spread
+  const mdl = { BTC: modelFor(feed.hist.BTC, feed.sig.BTC), ETH: modelFor(feed.hist.ETH, feed.sig.ETH) };
   const chanceOf = (qq: Question, t: number) => {
     const S = feed.price[qq.sym];
     const live = qq.kind === 'updown' && qq.lo == null && S != null ? { ...qq, lo: S } : qq;
-    return { S, live, p: S != null ? yesChance(live, S, feed.sig[qq.sym], t) : 0.5 };
+    const p = S != null ? fairChance(live, S, mdl[qq.sym], t) : 0.5;
+    return { S, live, p, quote: quote(p) };
   };
   const ticket = q ? chanceOf(q, q.secs) : null;
-  const yesC = ticket ? cents(ticket.p) : 50, noC = 100 - yesC;
-  const worth = (c: OpenCall) => { const { p } = chanceOf(c.q, Math.max(0, (c.end - now) / 1000)); const y = cents(p); return (c.side === 'yes' ? y : 100 - y) * c.qty; };
+  const yesC = ticket ? ticket.quote.yes : 52, noC = ticket ? ticket.quote.no : 52;
+  const chance = Math.round((ticket?.p ?? 0.5) * 100);
+  // what a call sells for if you cash out now: the bid side of the spread
+  const worth = (c: OpenCall) => { const { quote: qt } = chanceOf(c.q, Math.max(0, (c.end - now) / 1000)); return (c.side === 'yes' ? qt.yesBid : qt.noBid) * c.qty; };
 
   const canBuy = phase === 'play' && placed < ROUNDS && g.hearts > 0 && !elsewhere;
   const buy = (side: 'yes' | 'no') => {
@@ -163,7 +170,7 @@ export function Lesson({ u, l, g, update, feed, onExit, setUrl }: {
     if (g.hearts <= 0) { const t = setTimeout(() => setPhase('failed'), 1600); return () => clearTimeout(t); }
   }, [phase, open.length, placed, g.hearts, tally.wins, update, u, l]);
 
-  // keyboard: Y / N to call, C to cash out the call in focus, Enter to start or leave
+  // keyboard: Y / N to call from the dock, C to cash out the call in focus, Enter to start or leave
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (elsewhere || (e.target as HTMLElement)?.tagName === 'INPUT') return;
@@ -184,12 +191,12 @@ export function Lesson({ u, l, g, update, feed, onExit, setUrl }: {
   const sym = shownQ?.sym ?? (unit.sym === 'mix' ? 'BTC' : unit.sym);
   const symName = GSYMS[sym].name;
   const isUD = shownQ?.kind === 'updown';
-  const others = open.filter(o => o.id !== fc?.id && o.q.sym === sym).map(o => ({ lo: o.q.lo, hi: o.q.hi, end: o.end }));
   const histLines = [...open.filter(o => o.q.sym === sym).flatMap(o => [o.q.lo, o.q.hi]), ...(!fc && q && q.sym === sym && q.kind !== 'updown' ? [q.lo, q.hi] : [])].filter((v): v is number => v != null);
+  const others = open.filter(o => o.id !== fc?.id && o.q.sym === sym).map(o => ({ lo: o.q.lo, hi: o.q.hi, end: o.end }));
   const toasts = settled.filter(s => now - s.at < TOAST_MS).slice(-3);
 
   return (
-    <div className="gm-lesson">
+    <div className={'gm-lesson' + (phase === 'play' ? ' docked' : '')}>
       {elsewhere && (
         <div className="gm-elsewhere" role="dialog" aria-label="Lesson open in another tab">
           <div className="gm-card">
@@ -224,20 +231,49 @@ export function Lesson({ u, l, g, update, feed, onExit, setUrl }: {
 
       <div className="gm-stage wide">
         {phase === 'intro' && (
-          <div className="gm-intro">
-            <div className="gm-mascot"><GIcon n="chart" size={44} /></div>
-            <small className="neu">Unit {u + 1} · Lesson {l + 1}</small>
-            <h2>{unit.title}</h2>
-            <div className="gm-tip"><b>Tip</b>{unit.tip[l % unit.tip.length]}</div>
-            <p className="gm-muted">{ROUNDS} calls, {durLong(secs)} each. Place them one by one or several at once. A right call earns XP; a wrong one costs a heart.</p>
-            <button className="gm-btn big go" onClick={begin}>Let&rsquo;s go <span className="key">Enter</span></button>
+          <div className="gm-split gm-intro">
+            <section className="gm-panel gm-intro-main">
+              <div className="gm-intro-head">
+                <div className="gm-mascot"><GIcon n="chart" size={40} /></div>
+                <div>
+                  <small className="neu">Unit {u + 1} · Lesson {l + 1}</small>
+                  <h2>{unit.title}</h2>
+                  <p className="gm-intro-sub">{unit.sub}</p>
+                </div>
+              </div>
+              <ol className="gm-steps-how">
+                <li><i>1</i><div><b>Pick {unit.kind === 'updown' ? 'Higher or Lower' : unit.kind === 'strike' ? 'Above or Below the line' : 'Inside or Outside the band'}</b><span>Each side shows its price and what it pays if you are right.</span></div></li>
+                <li><i>2</i><div><b>Watch it live</b><span>The chart follows your call until the timer ends. You can place several at once.</span></div></li>
+                <li><i>3</i><div><b>Wait, or cash out</b><span>Sell early to lock in a gain or cut a loss before the end.</span></div></li>
+              </ol>
+              <button className="gm-btn big go" onClick={begin}>Let&rsquo;s go <span className="key">Enter</span></button>
+            </section>
+
+            <div className="gm-intro-side">
+              <section className="gm-panel gm-intro-live">
+                <div><small>{unit.sym === 'mix' ? 'BTC-PERP' : GSYMS[unit.sym].name} live price</small><Price sym={unit.sym === 'mix' ? 'BTC' : unit.sym} feed={feed} /></div>
+                <span className="gm-muted">Real market prices, practice points</span>
+              </section>
+              <section className="gm-panel">
+                <div className="gm-panel-h"><b>What to expect</b><span className="gm-muted">{unit.sym === 'mix' ? 'BTC-PERP and ETH-PERP' : GSYMS[unit.sym].name}</span></div>
+                <div className="gm-facts">
+                  <div><small>Calls</small><b>{ROUNDS}</b></div>
+                  <div><small>Each lasts</small><b>{durShort(secs)}</b></div>
+                  <div><small>Size</small><b>{qty} contract{qty > 1 ? 's' : ''}</b></div>
+                  <div className="win"><small>Right call</small><b>+10 XP</b></div>
+                  <div className="loss"><small>Wrong call</small><b>−1 heart</b></div>
+                  <div><small>Hearts left</small><b>{g.hearts} of {MAX_HEARTS}</b></div>
+                </div>
+              </section>
+              <div className="gm-tip"><b>Tip</b>{unit.tip[l % unit.tip.length]}</div>
+            </div>
           </div>
         )}
 
         {phase === 'play' && (
           <>
-            {/* charts: live call | history */}
-            <div className="gm-split">
+            {/* the live chart takes the full width */}
+            <div className="gm-wide">
               <section className="gm-panel">
                 <div className="gm-panel-h">
                   <div><b>{fc ? 'Your call' : 'Live'}</b><span className="gm-muted"> · {symName}{fc ? ` · ${fc.side.toUpperCase()} ${fc.qty} × ${fc.price}¢` : ''}</span></div>
@@ -254,84 +290,43 @@ export function Lesson({ u, l, g, update, feed, onExit, setUrl }: {
                     lo={fc ? fc.q.lo : ticket?.live?.lo ?? null} hi={fc ? fc.q.hi : ticket?.live?.hi ?? null} preview={!fc && isUD}
                     start={fc?.start ?? null} end={fc?.end ?? null} frozen={false}
                     chart={g.prefs.chart} candleMs={candleSecs(g.prefs, shownQ?.secs ?? secs) * 1000} others={others} />
-                  {fc && <Ring left={Math.max(0, fc.end - now)} total={fc.q.secs * 1000} />}
                 </div>
-              </section>
-
-              <section className="gm-panel">
-                <div className="gm-panel-h">
-                  <div><b>Chart history</b><span className="gm-muted"> · {symName}</span></div>
-                  <div className="gm-seg" role="radiogroup" aria-label="History timeframe">
-                    {HIST_TFS.map(t => <button key={t.k} role="radio" aria-checked={g.prefs.histTf === t.k} className={g.prefs.histTf === t.k ? 'on' : ''} onClick={() => { sfx('tap'); setPrefs({ histTf: t.k }); }}>{t.k}</button>)}
-                  </div>
-                </div>
-                <div className="gm-board"><HistoryChart sym={sym} feed={feed} tf={g.prefs.histTf} chart={g.prefs.chart} lines={histLines} /></div>
               </section>
             </div>
 
-            {/* ticket | open calls */}
-            <div className="gm-split">
-              <section className={'gm-panel gm-ticketcard' + (!fc ? ' focused' : '')} onClick={() => setFocus(null)}>
-                <div className="gm-panel-h">
-                  <div><b>New call</b><span className="gm-muted"> · {Math.min(placed + 1, ROUNDS)} of {ROUNDS}</span></div>
-                  {q && <span className="gm-qtag">{GSYMS[q.sym].name} · {durShort(q.secs)}</span>}
-                </div>
-                {!canBuy ? (
-                  <p className="gm-waiting">{placed >= ROUNDS ? `All ${ROUNDS} calls placed. Waiting for ${open.length} to finish…` : g.hearts <= 0 ? 'Out of hearts: no new calls. Your open calls still finish.' : '…'}</p>
-                ) : q && ticket ? (
-                  <>
-                    <h2 className="gm-q">{q.text}</h2>
-                    <div className="gm-sides">
-                      {(['yes', 'no'] as const).map(side => {
-                        const c = side === 'yes' ? yesC : noC, cost = c * qty, ok = cost <= g.points && ticket.S != null;
-                        const lbl = isUD && !fc ? (side === 'yes' ? 'Higher' : 'Lower') : q.kind === 'range' ? (side === 'yes' ? 'Yes · inside' : 'No · outside') : q.kind === 'updown' ? (side === 'yes' ? 'Higher' : 'Lower') : (side === 'yes' ? 'Yes · above' : 'No · below');
-                        return (
-                          <button key={side} className={'gm-side-btn ' + side} disabled={!ok} onClick={e => { e.stopPropagation(); buy(side); }}>
-                            <span className="lbl">{side === 'yes' ? '▲ ' : '▼ '}{lbl}</span>
-                            <span className="c">{c}¢</span>
-                            <span className="pay">Cost {cost} · wins +{(100 - c) * qty}</span>
-                            <span className="key">{side === 'yes' ? 'Y' : 'N'}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="gm-ticket-foot" onClick={e => e.stopPropagation()}>
-                      <div className="gm-ticket-row">
-                        <span className="gm-muted">Contracts</span>
-                        <div className="gm-seg">{[1, 5, 10].map(n => <button key={n} className={qty === n ? 'on' : ''} onClick={() => { sfx('tap'); setQty(n); }}>{n}</button>)}</div>
-                        <button className="gm-link" onClick={() => { sfx('tap'); newQuestion(); }}>New question</button>
-                      </div>
-                      <div className="gm-odds">
-                        <div className="gm-odds-lbl"><span className="win">YES {yesC}%</span><span className="gm-muted">Market chance</span><span className="loss">NO {noC}%</span></div>
-                        <div className="gm-odds-bar"><i className="win" style={{ width: `${yesC}%` }} /><i className="loss" style={{ width: `${noC}%` }} /></div>
-                      </div>
-                    </div>
-                  </>
-                ) : <p className="gm-waiting">Loading prices…</p>}
-              </section>
-
-              <section className="gm-panel">
-                <div className="gm-panel-h"><div><b>Open calls</b><span className="gm-muted"> · {open.length}</span></div><small className="gm-muted">Click one to follow it on the chart</small></div>
-                {open.length === 0 ? <p className="gm-waiting">No open calls. Buy YES or NO to place one; you can run several at once.</p> : (
-                  <div className="gm-opens">
-                    {open.map(c => {
-                      const w = worth(c), pnl = w - c.price * c.qty, left = Math.max(0, c.end - now);
-                      return (
-                        <div key={c.id} className={'gm-open' + (focus === c.id ? ' focused' : '')} onClick={() => setFocus(c.id)} role="button" tabIndex={0}>
-                          <Ring left={left} total={c.q.secs * 1000} small />
-                          <div className="gm-open-txt">
-                            <b><span className={'gm-chip ' + c.side}>{c.side.toUpperCase()}</span> {c.qty} × {c.price}¢ · {GSYMS[c.q.sym].name}</b>
-                            <span className="gm-muted" title={c.q.text}>{c.q.kind === 'updown' ? `Above ${money(c.q.lo)}` : c.q.kind === 'range' ? `${money(c.q.lo)} – ${money(c.q.hi)}` : `Above ${money(c.q.lo)}`}</span>
-                          </div>
-                          <div className="gm-open-pnl"><small>Now</small><b className={pnl > 0 ? 'win' : pnl < 0 ? 'loss' : 'gm-muted'}>{signed(pnl)}</b></div>
-                          <button className="gm-btn ghost sm" onClick={e => { e.stopPropagation(); cashOut(c); }}>Cash out{focus === c.id && <span className="key">C</span>}</button>
+            {/* open calls: only when there are some */}
+            {open.length > 0 && (
+              <section className="gm-panel gm-openpanel">
+                <div className="gm-panel-h"><div><b>Open calls</b><span className="gm-muted"> · {open.length}</span></div><small className="gm-muted">Tap one to follow it on the chart</small></div>
+                <div className="gm-opens">
+                  {open.map(c => {
+                    const w = worth(c), pnl = w - c.price * c.qty, left = Math.max(0, c.end - now);
+                    return (
+                      <div key={c.id} className={'gm-open' + (focus === c.id ? ' focused' : '')} onClick={() => setFocus(c.id)} role="button" tabIndex={0}>
+                        <Ring left={left} total={c.q.secs * 1000} small />
+                        <div className="gm-open-txt">
+                          <b><span className={'gm-chip ' + c.side}>{c.side.toUpperCase()}</span> {c.qty} × {c.price}¢ <em className="gm-x">{fmtX(c.price)}</em> · {GSYMS[c.q.sym].name}</b>
+                          <span className="gm-muted" title={c.q.text}>{c.q.kind === 'range' ? `${money(c.q.lo)} – ${money(c.q.hi)}` : `Above ${money(c.q.lo)}`}</span>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+                        <div className="gm-open-pnl"><small>Now</small><b className={pnl > 0 ? 'win' : pnl < 0 ? 'loss' : 'gm-muted'}>{signed(pnl)}</b></div>
+                        <button className="gm-btn ghost sm" title="Sell at the current bid price" onClick={e => { e.stopPropagation(); cashOut(c); }}>Cash out{focus === c.id && <span className="key">C</span>}</button>
+                      </div>
+                    );
+                  })}
+                </div>
               </section>
-            </div>
+            )}
+
+            {/* history chart: the bigger picture, full width under the open calls */}
+            <section className="gm-panel gm-histpanel">
+              <div className="gm-panel-h">
+                <div><b>Chart history</b><span className="gm-muted"> · {symName}</span></div>
+                <div className="gm-seg" role="radiogroup" aria-label="History timeframe">
+                  {HIST_TFS.map(t => <button key={t.k} role="radio" aria-checked={g.prefs.histTf === t.k} className={g.prefs.histTf === t.k ? 'on' : ''} onClick={() => { sfx('tap'); setPrefs({ histTf: t.k }); }}>{t.k}</button>)}
+                </div>
+              </div>
+              <div className="gm-board"><HistoryChart sym={sym} feed={feed} tf={g.prefs.histTf} chart={g.prefs.chart === 'ha' ? 'ha' : 'candles'} lines={histLines} /></div>
+            </section>
           </>
         )}
 
@@ -360,6 +355,47 @@ export function Lesson({ u, l, g, update, feed, onExit, setUrl }: {
 
         {phase !== 'intro' && <CallHistory log={g.log} run={run} />}
       </div>
+
+      {/* the dock: everything for the next call in one place, fixed to the bottom */}
+      {phase === 'play' && (
+        <div className="gm-dock" role="region" aria-label="Place a call">
+          {canBuy && q && ticket ? (
+            <>
+              <div className="gm-dock-bar" aria-hidden="true"><i className="win" style={{ width: `${chance}%` }} /><i className="loss" style={{ width: `${100 - chance}%` }} /></div>
+              <div className="gm-dock-in">
+                <div className="gm-dock-q">
+                  <small>Call {Math.min(placed + 1, ROUNDS)} of {ROUNDS} · {GSYMS[q.sym].name} · {durShort(q.secs)}{fc && <button className="gm-link" onClick={() => setFocus(null)}>Chart follows your open call · show new call</button>}</small>
+                  <b>{q.text}</b>
+                  <span className="gm-dock-chance" title="The chance comes from live volatility and momentum. A small spread is added to each price, so YES + NO cost a little over 100¢. A winning contract pays 100 ÷ its price.">
+                    Market chance <span className="win">YES {chance}%</span> · <span className="loss">NO {100 - chance}%</span>
+                  </span>
+                </div>
+                <div className="gm-dock-sides">
+                  {(['yes', 'no'] as const).map(side => {
+                    const c = side === 'yes' ? yesC : noC, cost = c * qty, ok = cost <= g.points && ticket.S != null;
+                    const lbl = q.kind === 'range' ? (side === 'yes' ? 'Inside' : 'Outside') : q.kind === 'updown' ? (side === 'yes' ? 'Higher' : 'Lower') : (side === 'yes' ? 'Above' : 'Below');
+                    return (
+                      <button key={side} className={'gm-dock-btn ' + side} disabled={!ok} title={ok ? undefined : 'Not enough points for this size'} onClick={() => buy(side)}>
+                        <span className="top"><span className="lbl">{side === 'yes' ? '▲' : '▼'} {lbl}</span><span className="key">{side === 'yes' ? 'Y' : 'N'}</span></span>
+                        <span className="mid"><b className="x">{fmtX(c)}</b><span className="c">{c}¢</span></span>
+                        <span className="pay">Cost {cost} · wins +{(100 - c) * qty}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="gm-dock-ctl">
+                  <div className="gm-ctl"><small>Contracts</small><div className="gm-seg">{[1, 5, 10].map(n => <button key={n} className={qty === n ? 'on' : ''} onClick={() => { sfx('tap'); setQty(n); }}>{n}</button>)}</div></div>
+                  <button className="gm-link" onClick={() => { sfx('tap'); newQuestion(); }}>↻ New question</button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="gm-dock-in wait">
+              <p className="gm-waiting">{placed >= ROUNDS ? `All ${ROUNDS} calls placed. Waiting for ${open.length} to finish…` : g.hearts <= 0 ? 'Out of hearts: no new calls. Your open calls still finish.' : q ? '…' : 'Loading prices…'}</p>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* results pop up in the corner, so you can keep trading */}
       <div className="gm-toasts" aria-live="polite">
@@ -390,9 +426,11 @@ const hms = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit',
 
 /** Every call, newest first: this attempt at the lesson, or every call you have made. */
 function CallHistory({ log, run }: { log: Call[]; run: number }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(false), [more, setMore] = useState(false);
   const rows = all ? log : log.filter(c => c.run === run);
   const net = rows.reduce((a, c) => a + c.pnl, 0), wins = rows.filter(c => c.pnl > 0).length;
+  const shown = more ? rows : rows.slice(0, 3);   // the latest three, the rest on request
+  if (!log.length) return null;                   // nothing to show before the very first call settles
   return (
     <section className="gm-panel gm-history">
       <div className="gm-panel-h">
@@ -407,13 +445,13 @@ function CallHistory({ log, run }: { log: Call[]; run: number }) {
           <table className="gm-table">
             <thead><tr><th>Time</th><th>Market</th><th>Call</th><th>Side</th><th>Size</th><th>Length</th><th>Settled at</th><th>Result</th><th className="r">Points</th><th className="r">XP</th></tr></thead>
             <tbody>
-              {rows.map((c, i) => (
+              {shown.map((c, i) => (
                 <tr key={c.ts + '-' + i}>
                   <td className="gm-muted">{hms(c.ts)}</td>
                   <td>{GSYMS[c.sym].name}</td>
                   <td className="gm-callq" title={c.text}>{c.text}</td>
                   <td><span className={'gm-chip ' + c.side}>{c.side.toUpperCase()}</span></td>
-                  <td>{c.qty} × {c.price}¢</td>
+                  <td>{c.qty} × {c.price}¢ <span className="gm-muted">{fmtX(c.price)}</span></td>
                   <td className="gm-muted">{c.secs ? durShort(c.secs) : '—'}</td>
                   <td>{c.final != null ? money(c.final) : '—'}</td>
                   <td><span className={'gm-res ' + (c.pnl > 0 ? 'win' : c.pnl < 0 ? 'loss' : 'neu')}>{RESULT_LABEL[c.result]}</span></td>
@@ -423,6 +461,7 @@ function CallHistory({ log, run }: { log: Call[]; run: number }) {
               ))}
             </tbody>
           </table>
+          {rows.length > 3 && <button className="gm-link gm-more" onClick={() => setMore(m => !m)}>{more ? 'Show fewer' : `Show all ${rows.length} calls`}</button>}
         </div>
       )}
     </section>

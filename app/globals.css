@@ -1100,20 +1100,21 @@ a.srow.sbtn{text-decoration:none;color:inherit}
 
 .af-person .af-av.plus{background:var(--panel2);color:var(--text);border:1px dashed var(--muted)}
 
-/* ---------- primary actions: candle green (landing, account flow, tour) ---------- */
-:root{--cta:var(--up);--cta-ink:#04201b}
-:root[data-theme='light']{--cta-ink:#ffffff}
+/* ---------- primary actions: Duolingo green (#58cc02), white bold text. Chart candles keep their own up/down colours. ---------- */
+:root,:root[data-theme='light']{--cta:#58cc02;--cta-hover:#4fb802;--cta-ink:#ffffff}
 #landing .lgo:not(.dngr):not(.cfmdanger),.lmodal .lgo:not(.dngr):not(.cfmdanger),:root[data-theme] .tour .lgo,.af-go{
-  color:var(--cta-ink);border:0;
-  background:linear-gradient(180deg,color-mix(in srgb,var(--cta) 88%,#fff) 0%,var(--cta) 55%,color-mix(in srgb,var(--cta) 86%,#000) 100%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 0 1px color-mix(in srgb,var(--cta) 60%,#000),0 8px 24px -8px color-mix(in srgb,var(--cta) 70%,transparent);
-  transition:transform .15s,box-shadow .2s,filter .2s}
-#landing .lgo:not(.dngr):hover:not(:disabled),.tour .lgo:hover:not(:disabled),.af-go:hover:not(:disabled){filter:brightness(1.06);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 0 0 1px color-mix(in srgb,var(--cta) 60%,#000),0 12px 32px -8px color-mix(in srgb,var(--cta) 85%,transparent)}
-.af-go.dim,.af-go:disabled{box-shadow:none;filter:saturate(.4)}
+  color:var(--cta-ink);font-weight:700;border:0;background:var(--cta);box-shadow:none;filter:none;animation:none;
+  transition:background-color .15s,transform .15s}
+/* hover: the same flat green, a shade darker. No glow, no gradient. */
+#landing .lgo:not(.dngr):not(.cfmdanger):hover:not(:disabled),.lmodal .lgo:not(.dngr):not(.cfmdanger):hover:not(:disabled),:root[data-theme] .tour .lgo:hover:not(:disabled),.af-go:hover:not(:disabled){
+  background:var(--cta-hover);box-shadow:none;filter:none}
+.af-go.dim,.af-go:disabled{box-shadow:none;opacity:.4}
+.af-go kbd{opacity:.8}
 #landing .leyebrow{color:var(--text)}
-/* account-flow progress follows the same green */
+/* progress: the same candle green */
 .af-steps li.done i,.af-steps li.on i::after{background:var(--cta)}
+.af-strength i.s3,.af-strength i.s4{background:var(--cta)}
+.af-saved.on,.af-match.ok{color:var(--cta)}
 
 /* ---------- closing banner ---------- */
 #landing .lfinal{position:relative;overflow:hidden;isolation:isolate;padding:72px 24px 64px;border-radius:28px;
@@ -1144,3 +1145,81 @@ a.srow.sbtn{text-decoration:none;color:inherit}
 #landing .lfinal .lcta{margin:0}
 @media (max-width:560px){.lfinal-facts{flex-direction:column}.lfinal-facts li+li{border-left:0;border-top:1px solid var(--line)}}
 @media (prefers-reduced-motion:reduce){.lfinal-tag i{animation:none}}
+
+/* ---------- password: generate, copy, download ---------- */
+.af-pwin{padding-right:68px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
+.af-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);padding:5px 10px;border-radius:8px;border:0;background:none;color:var(--muted);font-size:12px;font-weight:600;cursor:pointer}
+.af-eye:hover{color:var(--text);background:var(--panel2)}
+.af-pwtools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.af-tool{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;transition:border-color .2s,background .2s,transform .12s}
+.af-tool:hover:not(:disabled){border-color:color-mix(in srgb,var(--cta) 55%,var(--line));background:color-mix(in srgb,var(--cta) 7%,var(--panel))}
+.af-tool:active:not(:disabled){transform:scale(.97)}
+.af-tool:disabled{opacity:.4;cursor:not-allowed}
+.af-tool:first-child svg{color:var(--cta)}
+.af-saved{margin:12px 2px 0;font-size:12.5px;line-height:1.5;color:var(--muted);transition:color .2s}
+.af-saved.on{color:var(--cta)}
+
+/* ---------- account picker: clean rows ---------- */
+.af-list{list-style:none;margin:26px 0 0;padding:0;display:grid;gap:10px}
+.af-row{width:100%;display:flex;align-items:center;gap:16px;padding:14px 16px;text-align:left;border-radius:16px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer;
+  transition:border-color .2s,background .2s,transform .15s}
+.af-row:hover{border-color:var(--cta);background:color-mix(in srgb,var(--cta) 6%,var(--panel));transform:translateX(2px)}
+.af-row:active{transform:scale(.99)}
+.af-row:focus-visible{outline:2px solid var(--cta);outline-offset:2px}
+.af-row .af-av{width:48px;height:48px;font-size:20px;background:var(--text)}
+.af-row .af-av.plus{background:none;color:var(--muted);border:1.5px dashed var(--muted);font-weight:400;font-size:24px}
+.af-row.add{border-style:dashed;background:none}
+.af-row.add:hover .af-av.plus{color:var(--cta);border-color:var(--cta)}
+.af-rowtxt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.af-rowtxt b{display:flex;align-items:center;gap:8px;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.af-rowtxt small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.af-tag{font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;color:var(--cta);background:color-mix(in srgb,var(--cta) 14%,transparent)}
+.af-lock{flex:none;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--line)}
+.af-lock.open{opacity:.75}
+.af-go-arrow{flex:none;color:var(--muted);transition:transform .2s,color .2s}
+.af-row:hover .af-go-arrow{transform:translateX(4px);color:var(--cta)}
+.af-devnote{display:flex;align-items:center;justify-content:center;gap:7px;margin:26px 0 0;font-size:12.5px;color:var(--muted)}
+@media (max-width:520px){.af-lock{display:none}}
+@media (prefers-reduced-motion:reduce){.af-row,.af-go-arrow{transition:none}.af-row:hover{transform:none}}
+
+/* ---------- picker: big greeting ---------- */
+.af-hello{margin:0;display:block}
+.af-greet{display:flex;align-items:center;gap:16px;font-size:clamp(44px,8vw,72px);font-weight:800;letter-spacing:-.035em;line-height:1}
+.af-tg{flex:none;width:clamp(36px,6vw,54px);height:auto;color:var(--text)}
+.af-ask{display:block;margin-top:14px;font-size:clamp(20px,3vw,26px);font-weight:600;letter-spacing:-.01em;color:var(--muted)}
+.af-hello+.af-sub{margin-top:14px;font-size:15px}
+
+/* ---------- "what it is for": live candlestick demo ---------- */
+.af-chartbox{border:1px solid var(--line);border-radius:16px;background:var(--bg);overflow:hidden;transition:border-color .3s,box-shadow .3s;
+  --gc:var(--up)}
+.af-chartbox.loss{--gc:var(--dn)}
+.af-chartbox.win,.af-chartbox.loss{border-color:color-mix(in srgb,var(--gc) calc(40% + var(--g,0) * 60%),var(--line));
+  box-shadow:0 0 calc(14px + var(--g,0) * 44px) -4px color-mix(in srgb,var(--gc) calc(25% + var(--g,0) * 65%),transparent)}
+.af-ticker{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:14px 16px 4px}
+.af-ticker small{display:flex;align-items:center;gap:7px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.af-ticker b{display:block;font-size:28px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.15}
+.af-ticker .r{text-align:right}.af-ticker .r small{justify-content:flex-end}
+.af-ticker .pnl{font-size:32px;transition:color .2s}
+.af-ticker .pnl.win{color:var(--up)} .af-ticker .pnl.loss{color:var(--dn)}
+.af-ticker .pnl em{font-style:normal;font-size:13px;font-weight:700;opacity:.85}
+.af-chartbox.done .pnl{animation:afPnl .5s cubic-bezier(.2,.9,.3,1.4)}
+@keyframes afPnl{0%{transform:scale(.8);opacity:.4}100%{transform:none;opacity:1}}
+.af-livedot{width:7px;height:7px;border-radius:50%;background:var(--dn);animation:afLive 1s ease-in-out infinite}
+@keyframes afLive{50%{opacity:.25}}
+.af-cs{display:block;width:100%;height:auto}
+.af-grid{stroke:var(--line);stroke-width:1;opacity:.7}
+.af-ax{fill:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}
+.af-vnow{stroke:var(--line);stroke-width:1;stroke-dasharray:3 4}
+.af-cs .u{--k:var(--up)} .af-cs .d{--k:var(--dn)}
+.af-wick{stroke:var(--k);stroke-width:1.2}
+.af-body{fill:var(--k)}
+.af-vol{fill:var(--k);opacity:.28}
+.af-entry{stroke:var(--text);stroke-width:1;stroke-dasharray:5 4;opacity:.55}
+.af-etag{fill:var(--panel2)} .af-etag.u{fill:var(--up)} .af-etag.d{fill:var(--dn)}
+.af-etxt{fill:#fff;font-size:9px;font-weight:700;letter-spacing:.03em}
+.af-ptag{fill:var(--muted)} .af-ptag.u{fill:var(--up)} .af-ptag.d{fill:var(--dn)}
+.af-ptxt{fill:#fff;font-size:10px;font-weight:700;font-variant-numeric:tabular-nums}
+.af-result{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}
+.af-result .af-out{margin:0;flex:1;min-width:200px}
+.af-out.muted{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.af-livedot,.af-chartbox.done .pnl{animation:none}}
