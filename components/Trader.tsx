@@ -19,14 +19,15 @@ import Watchlist from './Watchlist';
 import NotesPane from './NotesPane';
 import ChartGrid from './ChartGrid';
 import Replay from './Replay';
-import { openChart, popoutUrl, readPopout } from '@/lib/popout';
+import { assetUrl, marketOf, openChart, readAddress } from '@/lib/popout';
+import { addCoin, validateCoin, validateStock } from '@/lib/customCoins';
 import { ReplayBook, ReplayFeed, WARMUP } from '@/lib/replay';
 import { DEFAULT_VIEW, type ViewState } from './TopBar';
 import { usePersisted } from '@/lib/persist';
 import TopBar from './TopBar';
 import { watch } from '@/lib/watch';
 import { CHART_TYPES, DEFAULT_SETTINGS, PRESETS, loadSettings, saveSettings, type ChartSettings } from '@/lib/settings';
-import { TFS } from '@/lib/config';
+import { TFS, futOf, type FutSym } from '@/lib/config';
 
 const RANGES: [string, number][] = [['1D', 1], ['3D', 3], ['1W', 7], ['1M', 30]];
 import { DrawStore } from '@/lib/drawStore';
@@ -53,6 +54,7 @@ export default function Trader({ user }: { user: string }) {
   const [replay, setReplay] = useState<null | { feed: ReplayFeed; book: ReplayBook; draw: DrawStore }>(null);
   const replaying = useRef(false); replaying.current = !!replay;
   const [popout, setPopout] = useState(false);   // this tab was opened to show one chart
+  const [routed, setRouted] = useState(false);   // the address has been read, so it may now be written
   // the watchlist column: remembered for the main screen, closed to begin with in a chart tab
   const [listSaved, setListSaved] = usePersisted('watchlist.open', true);
   const [listInTab, setListInTab] = useState(false);
@@ -89,24 +91,44 @@ export default function Trader({ user }: { user: string }) {
     unlockAudio();
     store.load('live'); draw.load(); setSt(loadSettings());
     const offStore = store.listenOtherWindows(), offDraw = draw.listenOtherWindows();   // keep two windows in step
-    // a chart tab shows the market and timeframe in its address, then the same stretch of candles
-    const want = readPopout(window.location.search);
-    let offView = () => {};
-    if (want) {
-      setPopout(true); feed.fs = want.fs; feed.tf = want.tf;
-      const view = want.view;
+    // open the asset named in the address; a chart tab also gets its timeframe and stretch of candles
+    const want = readAddress(window.location.pathname, window.location.search);
+    let offView = () => {}, gone = false;
+    if (want.popout) {
+      setPopout(true); feed.tf = want.popout.tf;
+      const view = want.popout.view;
       if (view) offView = feed.subscribe(() => { if (feed.mode !== 'connecting' && feed.candles.length && chart.current) { offView(); chart.current.restore(view); } });
     }
-    spot.start(); feed.start();
-    return () => { offView(); feed.stop(); spot.stop(); offStore(); offDraw(); };
+    const begin = (asked: FutSym | undefined) => {
+      if (gone) return;
+      // an open trade keeps its market: only one can be traded at a time
+      const held = store.getSnapshot().positions[0]?.sym;
+      if (held && asked && asked.sym !== held) show(`Close your ${held} trade first to open ${asked.sym}`, 'bad');
+      feed.fs = held ? futOf(held) : asked ?? feed.fs;
+      feed.start(); setRouted(true);
+    };
+    const known = want.sym ? marketOf(want.sym) : undefined;
+    if (!want.sym || known) begin(known);
+    else {
+      // a shared link to a market added by someone else: check it exists, then add it here too
+      const sym = want.sym;
+      (async () => {
+        let found = want.stock ? await validateStock(sym) : await validateCoin(sym);
+        if (!found.ok && !want.stock) found = await validateStock(sym);
+        if (found.ok) addCoin(found.coin); else show(`Could not open ${sym}. ${found.error}`, 'bad');
+        begin(marketOf(sym));
+      })();
+    }
+    spot.start();
+    return () => { gone = true; offView(); feed.stop(); spot.stop(); offStore(); offDraw(); };
   }, [store, feed, spot, draw]);
 
   useEffect(() => watch.resume(), []);   // a running indicator watch carries on across reloads
   const price = feed.mkt.price;
-  useEffect(() => { if (replay) document.title = 'Replay · paptrade'; else if (price != null) document.title = `${fmt(price, 0)} · ${feed.fs.sym}${popout ? ' ' + feed.tf.k : ''} paptrade`; });   // no live price while replaying
+  useEffect(() => { if (replay) document.title = 'Replay · paptrade'; else if (price != null) document.title = `${fmt(price, price < 100 ? feed.fs.dec : 0)} · ${feed.fs.sym}${popout ? ' ' + feed.tf.k : ''} paptrade`; });   // no live price while replaying
 
-  // reloading a chart tab keeps the timeframe picked in it
-  useEffect(() => { if (popout) window.history.replaceState(null, '', popoutUrl(feed.fs.sym, feed.tf.k)); }, [popout, feed, feed.fs.sym, feed.tf.k]);
+  // the address follows the asset on screen (and, in a chart tab, its timeframe)
+  useEffect(() => { if (routed) window.history.replaceState(null, '', assetUrl(feed.fs.sym, popout ? feed.tf.k : undefined)); }, [routed, popout, feed, feed.fs.sym, feed.tf.k]);
   const shown = popout ? 'single' : layout;   // a chart tab never changes the saved layout
 
   /* ---------- actions ---------- */

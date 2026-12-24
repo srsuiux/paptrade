@@ -2,6 +2,7 @@
 // The sign-up and sign-in flow: one question per screen, full screen, Enter to go on.
 // New account:  You → Lock → What it is for (try it) → The honest part → Database → Ready
 // It also covers the moments the app needs it later: an older name with no account yet, a locked account, an account with no database.
+import { ASSET_RE } from '@/lib/popout';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { cleanName, endSession, startSession } from '@/lib/session';
@@ -127,7 +128,9 @@ export default function AccountFlow({ mode, onClose, onDone }: {
   const finish = (a: LocalAccount) => {
     if (onDone) { onDone(a); return; }
     startSession(a.name);
-    router.replace('/practice-trade');
+    // someone who arrived from a shared link goes on to that asset
+    const asset = new URLSearchParams(window.location.search).get('asset');
+    router.replace(asset && ASSET_RE.test(asset) ? `/practice-trade/${asset.toLowerCase()}` : '/practice-trade');
   };
 
   // the ready screen does the work, one visible job at a time
