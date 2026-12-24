@@ -1,5 +1,6 @@
 const P: Record<string, string> = {
   cursor: 'M5 3l12 8-5 1.5L9 18z',
+  sidebar: 'M3 5h18v14H3zM15 5v14',
   trend: 'M4 19L20 5M4 19m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M20 5m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
   ray: 'M4 19L22 4M4 19m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
   arrow: 'M4 20L19 5M19 5h-7M19 5v7',

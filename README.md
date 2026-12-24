@@ -94,6 +94,7 @@ Under the list, a price panel shows the selected market's last price, change, da
 - **Timeframes:** 1m, 3m, 5m, 15m, 30m, 1h, 4h, 6h and 1D, with candles, hollow candles, bars, line, area and Heikin Ashi.
 - **Indicators:** EMA, moving average (SMA or EMA), VWAP, Bollinger Bands, RSI, MACD, Stochastic, Supertrend, volume profile, EMA cross marks, auto support and resistance, and prior day high, low and close.
 - **History:** at least a week is loaded on every timeframe. Scroll left on crypto to load older candles. The **1D, 3D, 1W and 1M** buttons fit that much time on screen.
+- **Watchlist button:** the round button at the bottom right closes the whole right column and brings it back.
 - **Own tab:** **↗ New tab** (or **↗** on a 2×2 cell) opens that chart full width in a new browser tab, with the same market, timeframe, zoom, indicators, drawings and alerts.
 - **Bar replay:** press **⏪ Replay** to step or play through past candles and practise trades on them (`Space` plays, `.` steps, `L` / `S` trade). Replay trades and drawings are kept only until you leave, and your balance is not touched.
 - **Scales:** auto, logarithmic and percent.
