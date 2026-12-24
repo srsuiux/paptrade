@@ -8,6 +8,7 @@
     "start": "next start"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@tiptap/extension-highlight": "^3.35.2",
     "@tiptap/extension-placeholder": "^3.35.2",
     "@tiptap/extension-task-item": "^3.35.2",

@@ -19,6 +19,9 @@ import Watchlist from './Watchlist';
 import NotesPane from './NotesPane';
 import ChartGrid from './ChartGrid';
 import Replay from './Replay';
+import Analyst from './Analyst';
+import BalanceMenu from './BalanceMenu';
+import { SettingsHost } from './AiSettings';
 import { assetUrl, marketOf, openChart, readAddress } from '@/lib/popout';
 import { addCoin, validateCoin, validateStock } from '@/lib/customCoins';
 import { ReplayBook, ReplayFeed, WARMUP } from '@/lib/replay';
@@ -196,6 +199,7 @@ export default function Trader({ user }: { user: string }) {
             <button className={layout === 'single' ? 'on' : ''} title="One chart" onClick={() => { setReplay(null); setLayout('single'); }}>One chart</button>
             <button className={layout === 'grid' ? 'on' : ''} title="Four timeframes at once (2×2)" onClick={() => { setReplay(null); setLayout('grid'); }}>4 charts</button>
           </div>}
+          <div className="headbal"><BalanceMenu store={store} acct={acct} onAdd={() => setModal({ kind: 'add' })} /></div>
           <Link href="/trade-practice-gamified" className="questlink" title="Trade Quest: practise BTC-PERP and ETH-PERP calls as a game">🏆 Trade Quest</Link>
         </header>
 
@@ -255,17 +259,19 @@ export default function Trader({ user }: { user: string }) {
               </div>
               <PositionsPanel store={store} feed={feed} acct={acct} onFocus={id => chart.current?.focus(id)} />
             </section>
-            <Watchlist feed={feed} acct={acct} store={store} draw={draw} onAdd={() => setModal({ kind: 'add' })} onSymbol={changeSymbol}>
+            <Watchlist feed={feed} acct={acct} store={store} draw={draw} onSymbol={changeSymbol}>
               <OrderPanel feed={feed} acct={acct} lev={lev} setLev={setLev} margin={margin} setMargin={setMargin}
               tpsl={tpsl} setTpsl={setTpsl} onOpen={open} />
             </Watchlist>
             <div className="scrim scrimR" onClick={() => setSettings({ panel: false })} aria-hidden="true" />
+            <Analyst hidden={!!replay || full} acct={acct} store={store} sym={feed.fs.sym} tf={feed.tf.k} price={feed.mkt.price} blocked={feed.mode !== 'live'} onOpenChart={s => feed.setSymbol(s)} />
             <ControlsPanel settings={st} setSettings={setSettings} draw={draw} sym={feed.fs.sym} dec={feed.fs.dec} feed={feed} onSnapshot={() => chart.current?.snapshot()} onCsv={() => chart.current?.exportCsv()} />
           </main>
         ) : null}
 
         {modal?.kind === 'add' && <AddFundsModal store={store} onClose={() => setModal(null)} />}
         {!replay && !full && <button className="wlfab" onClick={toggleList} aria-pressed={listOpen} title={listOpen ? 'Close the watchlist' : 'Open the watchlist'} aria-label={listOpen ? 'Close the watchlist' : 'Open the watchlist'}><Icon n="sidebar" size={22} /></button>}
+        <SettingsHost />
         <Tour />
         <div id="toast" className={toast ? 'show ' + toast.kind : ''}>{toast?.msg}</div>
       </div>

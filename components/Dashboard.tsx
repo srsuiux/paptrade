@@ -18,6 +18,8 @@ import { useTheme } from '@/lib/theme';
 import { playAlert, unlockAudio } from '@/lib/alertSound';
 import { watch } from '@/lib/watch';
 import AddCoinModal from './AddCoinModal';
+import BalanceMenu from './BalanceMenu';
+import { AddFundsModal } from './Modals';
 import Logo from './Logo';
 
 const signed = (v: number, d: number) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
@@ -59,6 +61,7 @@ export default function Dashboard({ user }: { user: string }) {
   const [find, setFind] = useState('');
   const [cat, setCat] = useState<Category | 'All'>('All');
   const [adding, setAdding] = useState<'Crypto' | 'Stocks' | null>(null);
+  const [funding, setFunding] = useState(false);   // the add-practice-money window
   const [toast, setToast] = useState<{ msg: string; kind: string } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -127,6 +130,7 @@ export default function Dashboard({ user }: { user: string }) {
       <header className="dashtop">
         <span className="brandmark"><Logo size={24} /><b>paptrade</b></span>
         <span className="grow2" />
+        <div className="headbal"><BalanceMenu store={store} acct={acct} onAdd={() => setFunding(true)} /></div>
         <Link href="/trade-practice-gamified" className="questlink">🏆 Trade Quest</Link>
         <button className="ghost" onClick={async () => { await signOutLocal(); endSession(); router.replace('/'); }} title={`Practising as ${user}`}>Sign out</button>
       </header>
@@ -200,6 +204,7 @@ export default function Dashboard({ user }: { user: string }) {
       </main>
 
       {adding && <AddCoinModal kind={adding} quotes={quotes} active="" onClose={() => setAdding(null)} onPick={sym => router.push(assetUrl(sym))} />}
+      {funding && <AddFundsModal store={store} onClose={() => setFunding(false)} />}
       <div id="toast" className={toast ? 'show ' + toast.kind : ''}>{toast?.msg}</div>
     </div>
   );

@@ -15,6 +15,8 @@
  */
 
 const REGISTRY = 'paptrade';
+import { forgetKeys } from './llm';
+
 const PREFIX = 'papertrader.';                 // every key the app saves starts with this
 const DEVICE_KEYS = new Set(['papertrader.theme']);   // belongs to the device, not the account: never cleared
 const ACTIVE_KEY = 'paptrade.active';          // {account id, database} signed in on this browser
@@ -169,6 +171,7 @@ async function saveWorkingCopyTo(idb: string) {
   } catch { /* that database is gone */ }
 }
 function clearWorkingCopy() {
+  forgetKeys();
   for (const k of appKeys()) if (!DEVICE_KEYS.has(k)) localStorage.removeItem(k);
   try { Object.keys(sessionStorage).filter(isAppKey).forEach(k => sessionStorage.removeItem(k)); } catch { /* ignore */ }
   localStorage.removeItem(LOADED_KEY);
