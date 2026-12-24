@@ -1251,3 +1251,58 @@ a.srow.sbtn{text-decoration:none;color:inherit}
 @media (max-width:1100px){.wlfab{display:none}}   /* the watchlist is not shown on narrow screens */
 .cellpop{margin-left:auto;background:transparent;border:0;border-radius:5px;padding:2px 8px;color:var(--muted)}
 .cellpop:hover{background:var(--panel2);color:var(--text)}
+
+/* the dashboard */
+.brandmark,.marketslink{text-decoration:none}
+.marketslink{font-size:12px;white-space:nowrap}
+.dash{height:100vh;height:100dvh;overflow:auto;background:var(--bg);color:var(--text)}
+.dash a{color:var(--text);text-decoration:none}
+.dash a.questlink{color:#111}
+.dash em{font-style:normal}
+.dash h2{margin:0;font-size:13px;font-weight:600}
+.dash .up{color:var(--up)}.dash .dn{color:var(--dn)}
+.dashtop{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;padding:10px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
+.dashmain{max-width:1280px;margin:0 auto;padding:24px 24px 60px;display:flex;flex-direction:column;gap:16px}
+.dashhead{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.dashhead h1{margin:0;font-size:24px;letter-spacing:-.01em}
+.dashlive{font-size:12px;color:var(--muted)}
+.dashlive::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--up);margin-right:6px}
+.dashlive.off::before{background:var(--dn)}
+.dashnote{margin:0;color:var(--muted);font-size:12px}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.tile,.panel,.mcard{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.tile{display:flex;flex-direction:column;gap:6px;padding:16px 18px}
+.tile>span,.tile small{color:var(--muted);font-size:12px}
+.tile>b{font-size:28px;font-weight:650;line-height:1.1}
+.tile>b em+em{margin-left:10px}
+.breadth{display:flex;gap:2px;height:6px;margin-top:5px}
+.breadth i{border-radius:3px;flex-basis:0}
+.breadth .up{background:var(--up)}.breadth .dn{background:var(--dn)}
+.panel{padding:14px 16px}
+.panel h2{margin-bottom:8px}
+.movergrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.mover{display:grid;grid-template-columns:72px minmax(0,1fr) 68px;align-items:center;gap:12px;padding:5px 6px;margin:0 -6px;border-radius:6px}
+.mover:hover{background:var(--panel2)}
+.mover em{text-align:right;font-variant-numeric:tabular-nums}
+.track{height:8px}
+.track i{display:block;height:100%;border-radius:0 4px 4px 0}
+.track i.up{background:var(--up)}.track i.dn{background:var(--dn)}
+.dashopen a{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 18px;padding:8px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.dashopen small{color:var(--muted)}
+.dashfilter{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:8px}
+.dchips{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+.dchips button{background:transparent;border:1px solid var(--line);border-radius:999px;padding:5px 14px;color:var(--muted)}
+.dchips button.on{background:var(--text);border-color:var(--text);color:var(--bg);font-weight:600}
+.dashfilter input{width:220px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--text)}
+.grouphead{margin:6px 0 10px!important;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.mcard{display:flex;flex-direction:column;gap:10px;padding:14px 16px;transition:border-color .12s,transform .12s}
+.mcard:hover{border-color:var(--muted);transform:translateY(-1px)}
+.mhead{display:flex;align-items:center;gap:10px;min-width:0}
+.mhead>span{display:flex;flex-direction:column;min-width:0}
+.mhead small{color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mprice{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.mchg{display:flex;justify-content:space-between;gap:8px;min-height:18px;font-size:12px;font-variant-numeric:tabular-nums}
+.mchg small{color:var(--muted)}
+@media (max-width:860px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.movergrid{grid-template-columns:1fr}}
+@media (max-width:520px){.dashmain{padding:16px 12px 40px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mcard{padding:10px}.mprice{font-size:17px}.tile>b{font-size:21px}.dashfilter input{width:100%}}

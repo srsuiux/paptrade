@@ -91,11 +91,12 @@ export default function Trader({ user }: { user: string }) {
     unlockAudio();
     store.load('live'); draw.load(); setSt(loadSettings());
     const offStore = store.listenOtherWindows(), offDraw = draw.listenOtherWindows();   // keep two windows in step
-    // open the asset named in the address; a chart tab also gets its timeframe and stretch of candles
+    // open the asset and timeframe named in the address; a chart tab also gets its stretch of candles
     const want = readAddress(window.location.pathname, window.location.search);
     let offView = () => {}, gone = false;
+    if (want.tf) feed.tf = want.tf;
     if (want.popout) {
-      setPopout(true); feed.tf = want.popout.tf;
+      setPopout(true);
       const view = want.popout.view;
       if (view) offView = feed.subscribe(() => { if (feed.mode !== 'connecting' && feed.candles.length && chart.current) { offView(); chart.current.restore(view); } });
     }
@@ -127,8 +128,8 @@ export default function Trader({ user }: { user: string }) {
   const price = feed.mkt.price;
   useEffect(() => { if (replay) document.title = 'Replay · paptrade'; else if (price != null) document.title = `${fmt(price, price < 100 ? feed.fs.dec : 0)} · ${feed.fs.sym}${popout ? ' ' + feed.tf.k : ''} paptrade`; });   // no live price while replaying
 
-  // the address follows the asset on screen (and, in a chart tab, its timeframe)
-  useEffect(() => { if (routed) window.history.replaceState(null, '', assetUrl(feed.fs.sym, popout ? feed.tf.k : undefined)); }, [routed, popout, feed, feed.fs.sym, feed.tf.k]);
+  // the address follows the asset and timeframe on screen
+  useEffect(() => { if (routed) window.history.replaceState(null, '', assetUrl(feed.fs.sym, feed.tf.k, popout)); }, [routed, popout, feed, feed.fs.sym, feed.tf.k]);
   const shown = popout ? 'single' : layout;   // a chart tab never changes the saved layout
 
   /* ---------- actions ---------- */
@@ -189,7 +190,8 @@ export default function Trader({ user }: { user: string }) {
     <ServicesCtx.Provider value={svc}>
       <div id="app" className={(st.panel ? '' : 'nopanel ') + Object.entries(vw).filter(([, on]) => !on).map(([k]) => 'hide-' + k + ' ').join('') + (full ? 'full ' : '') + (replay ? 'replaying hide-positions ' : '') + (listOpen ? '' : 'nowatch')}>
         <header id="top">
-          <span className="brandmark"><Logo size={24} /><b>paptrade</b></span>
+          <Link href="/practice-trade" className="brandmark" title="All markets"><Logo size={24} /><b>paptrade</b></Link>
+          <Link href="/practice-trade" className="ghost marketslink">← Markets</Link>
           {popout ? <span className="muted">{feed.fs.sym} · {feed.tf.k} chart</span> : <div className="seg" role="group" aria-label="Chart layout">
             <button className={layout === 'single' ? 'on' : ''} title="One chart" onClick={() => { setReplay(null); setLayout('single'); }}>One chart</button>
             <button className={layout === 'grid' ? 'on' : ''} title="Four timeframes at once (2×2)" onClick={() => { setReplay(null); setLayout('grid'); }}>4 charts</button>
