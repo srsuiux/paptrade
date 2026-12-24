@@ -13,16 +13,22 @@ import OrderPanel from './OrderPanel';
 import PositionsPanel from './PositionsPanel';
 import PropsBar from './PropsBar';
 import Logo from './Logo';
+import Icon from './Icon';
 import Resizer from './Resizer';
 import Watchlist from './Watchlist';
 import NotesPane from './NotesPane';
 import ChartGrid from './ChartGrid';
+import Replay from './Replay';
+import { openChart, popoutUrl, readPopout } from '@/lib/popout';
+import { ReplayBook, ReplayFeed, WARMUP } from '@/lib/replay';
 import { DEFAULT_VIEW, type ViewState } from './TopBar';
 import { usePersisted } from '@/lib/persist';
 import TopBar from './TopBar';
 import { watch } from '@/lib/watch';
 import { CHART_TYPES, DEFAULT_SETTINGS, PRESETS, loadSettings, saveSettings, type ChartSettings } from '@/lib/settings';
 import { TFS } from '@/lib/config';
+
+const RANGES: [string, number][] = [['1D', 1], ['3D', 3], ['1W', 7], ['1M', 30]];
 import { DrawStore } from '@/lib/drawStore';
 import { autoLevels, liqPrice } from '@/lib/engine';
 import { fmt } from '@/lib/format';
@@ -43,6 +49,15 @@ export default function Trader({ user }: { user: string }) {
   const { pref: themePref, theme } = useTheme();
 
   const chart = useRef<ChartHandle>(null);
+  // bar replay has its own candles, trades and drawings, all in memory
+  const [replay, setReplay] = useState<null | { feed: ReplayFeed; book: ReplayBook; draw: DrawStore }>(null);
+  const replaying = useRef(false); replaying.current = !!replay;
+  const [popout, setPopout] = useState(false);   // this tab was opened to show one chart
+  // the watchlist column: remembered for the main screen, closed to begin with in a chart tab
+  const [listSaved, setListSaved] = usePersisted('watchlist.open', true);
+  const [listInTab, setListInTab] = useState(false);
+  const listOpen = popout ? listInTab : listSaved;
+  const toggleList = () => (popout ? setListInTab(v => !v) : setListSaved(v => !v));
   const [notesOpen, setNotesOpen] = usePersisted('notes.open', false);
   const [layout, setLayout] = usePersisted<'single' | 'grid'>('layout', 'single');
   const [gridTfs, setGridTfs] = usePersisted<string[]>('grid.tfs', ['1m', '5m', '15m', '1h']);
@@ -74,15 +89,37 @@ export default function Trader({ user }: { user: string }) {
     unlockAudio();
     store.load('live'); draw.load(); setSt(loadSettings());
     const offStore = store.listenOtherWindows(), offDraw = draw.listenOtherWindows();   // keep two windows in step
+    // a chart tab shows the market and timeframe in its address, then the same stretch of candles
+    const want = readPopout(window.location.search);
+    let offView = () => {};
+    if (want) {
+      setPopout(true); feed.fs = want.fs; feed.tf = want.tf;
+      const view = want.view;
+      if (view) offView = feed.subscribe(() => { if (feed.mode !== 'connecting' && feed.candles.length && chart.current) { offView(); chart.current.restore(view); } });
+    }
     spot.start(); feed.start();
-    return () => { feed.stop(); spot.stop(); offStore(); offDraw(); };
+    return () => { offView(); feed.stop(); spot.stop(); offStore(); offDraw(); };
   }, [store, feed, spot, draw]);
 
   useEffect(() => watch.resume(), []);   // a running indicator watch carries on across reloads
   const price = feed.mkt.price;
-  useEffect(() => { if (price != null) document.title = `${fmt(price, 0)} · ${feed.fs.sym} paptrade`; });
+  useEffect(() => { if (replay) document.title = 'Replay · paptrade'; else if (price != null) document.title = `${fmt(price, 0)} · ${feed.fs.sym}${popout ? ' ' + feed.tf.k : ''} paptrade`; });   // no live price while replaying
+
+  // reloading a chart tab keeps the timeframe picked in it
+  useEffect(() => { if (popout) window.history.replaceState(null, '', popoutUrl(feed.fs.sym, feed.tf.k)); }, [popout, feed, feed.fs.sym, feed.tf.k]);
+  const shown = popout ? 'single' : layout;   // a chart tab never changes the saved layout
 
   /* ---------- actions ---------- */
+  function startReplay() {
+    const cs = feed.candles;
+    if (feed.mode !== 'live') return store.toast('Replay needs real candles. Wait for the connection.', 'bad');
+    if (cs.length < WARMUP + 100) return store.toast('Still loading history. Try again in a moment.');
+    const from = WARMUP + Math.random() * Math.max(0, cs.length - WARMUP - 200);
+    const f = new ReplayFeed(feed.fs, feed.tf, cs, from), d = new DrawStore(false);
+    d.onAlert = a => store.toast(`🔔 Replay crossed ${fmt(a.price, f.fs.dec)}`, 'good');
+    setSettings({ panel: false });
+    setReplay({ feed: f, book: new ReplayBook(f, (m, k) => store.toast(m, k)), draw: d });
+  }
   function open(side: Side, tpl?: Template, explicit?: { tp: number | null; sl: number | null }) {
     const px = feed.mkt.price;
     if (px == null || feed.mode === 'connecting') return store.toast('Waiting for a price…', 'bad');
@@ -116,7 +153,7 @@ export default function Trader({ user }: { user: string }) {
       if (k === 'f') a.toggleFull();
       else if (k === 'p') a.setSettings({ panel: !a.st.panel });
       else if (k === 'c') chart.current?.center(); else if (k === 'r') chart.current?.reset();
-      else if (k === 'l') a.open('long'); else if (k === 's') a.open('short');
+      else if (k === 'l' && !replaying.current) a.open('long'); else if (k === 's' && !replaying.current) a.open('short');
       else if (k === 'escape') { if (a.full) setFull(false); a.setSettings({ panel: false }); }
     };
     const onFs = () => { if (!document.fullscreenElement) setFull(false); };
@@ -128,13 +165,13 @@ export default function Trader({ user }: { user: string }) {
 
   return (
     <ServicesCtx.Provider value={svc}>
-      <div id="app" className={(st.panel ? '' : 'nopanel ') + Object.entries(vw).filter(([, on]) => !on).map(([k]) => 'hide-' + k + ' ').join('') + (full ? 'full' : '')}>
+      <div id="app" className={(st.panel ? '' : 'nopanel ') + Object.entries(vw).filter(([, on]) => !on).map(([k]) => 'hide-' + k + ' ').join('') + (full ? 'full ' : '') + (replay ? 'replaying hide-positions ' : '') + (listOpen ? '' : 'nowatch')}>
         <header id="top">
           <span className="brandmark"><Logo size={24} /><b>paptrade</b></span>
-          <div className="seg" role="group" aria-label="Chart layout">
-            <button className={layout === 'single' ? 'on' : ''} title="One chart" onClick={() => setLayout('single')}>One chart</button>
-            <button className={layout === 'grid' ? 'on' : ''} title="Four timeframes at once (2×2)" onClick={() => setLayout('grid')}>4 charts</button>
-          </div>
+          {popout ? <span className="muted">{feed.fs.sym} · {feed.tf.k} chart</span> : <div className="seg" role="group" aria-label="Chart layout">
+            <button className={layout === 'single' ? 'on' : ''} title="One chart" onClick={() => { setReplay(null); setLayout('single'); }}>One chart</button>
+            <button className={layout === 'grid' ? 'on' : ''} title="Four timeframes at once (2×2)" onClick={() => { setReplay(null); setLayout('grid'); }}>4 charts</button>
+          </div>}
           <Link href="/trade-practice-gamified" className="questlink" title="Trade Quest: practise BTC-PERP and ETH-PERP calls as a game">🏆 Trade Quest</Link>
         </header>
 
@@ -142,7 +179,12 @@ export default function Trader({ user }: { user: string }) {
           <main id="body">
             <section id="left">
               <div id="toolbar">
-                {layout === 'single' && <select className="tbsel" value={feed.tf.k} title="Timeframe" aria-label="Timeframe" onChange={e => { const t = TFS.find(v => v.k === e.target.value); if (t) feed.setTf(t); }}>{TFS.map(t => <option key={t.k} value={t.k}>{t.k}</option>)}</select>}
+                {shown === 'single' && !replay && <select className="tbsel" value={feed.tf.k} title="Timeframe" aria-label="Timeframe" onChange={e => { const t = TFS.find(v => v.k === e.target.value); if (t) feed.setTf(t); }}>{TFS.map(t => <option key={t.k} value={t.k}>{t.k}</option>)}</select>}
+                <div className="seg" role="group" aria-label="Time range">
+                  {RANGES.map(([k, days]) => <button key={k} title={`Show the last ${k}`} onClick={() => chart.current?.range(days)}>{k}</button>)}
+                </div>
+                <button className={'ghost' + (replay ? ' act' : '')} aria-pressed={!!replay} title="Step through past candles and practise on them" onClick={e => { e.currentTarget.blur(); if (replay) setReplay(null); else startReplay(); }}>⏪ Replay</button>
+                {shown === 'single' && !replay && <button className="ghost" title="Open this chart in a new browser tab" onClick={() => openChart(feed.fs.sym, feed.tf.k, chart.current?.view())}>↗ New tab</button>}
                 <div className="sep" />
                 <select className="tbsel" value={st.type} onChange={e => setSettings({ type: e.target.value as ChartSettings['type'] })} title="Chart type">{CHART_TYPES.map(t => <option key={t.k} value={t.k}>{t.label}</option>)}</select>
                 <select className="tbsel" value="" title="Price scale options" aria-label="Price scale" onChange={e => { const k = e.target.value as 'log' | 'autoScale' | 'pct'; if (k) setSettings({ [k]: !st[k] }); e.target.blur(); }}>
@@ -162,9 +204,9 @@ export default function Trader({ user }: { user: string }) {
                 </div>
               </div>
               <div id="chartRow">
-                {notesOpen && <NotesPane onClose={() => setNotesOpen(false)} />}
-                {notesOpen && <Resizer target="notes" cssVar="--notes-w" min={320} max={1400} label="Drag to resize the notes" />}
-                <DrawToolbar draw={draw} sym={feed.fs.sym} onSnapshot={() => chart.current?.snapshot()}>
+                {notesOpen && !popout && <NotesPane onClose={() => setNotesOpen(false)} />}
+                {notesOpen && !popout && <Resizer target="notes" cssVar="--notes-w" min={320} max={1400} label="Drag to resize the notes" />}
+                <DrawToolbar draw={replay?.draw ?? draw} sym={feed.fs.sym} onSnapshot={() => chart.current?.snapshot()}>
                   <TopBar feed={feed} acct={acct} store={store} draw={draw} themePref={themePref}
           onAdd={() => setModal({ kind: 'add' })}
           notesOpen={notesOpen} onNotes={() => setNotesOpen(v => !v)}
@@ -173,7 +215,9 @@ export default function Trader({ user }: { user: string }) {
           full={full} onFull={toggleFull}
           user={user} onSignOut={async () => { await signOutLocal(); endSession(); router.replace('/'); }} />
                 </DrawToolbar>
-                {layout === 'grid' ? (
+                {replay ? (
+                  <Replay {...replay} settings={st} setSettings={setSettings} theme={theme} leverage={lev} setLev={setLev} margin={margin} setMargin={setMargin} chartRef={chart} onExit={() => setReplay(null)} />
+                ) : shown === 'grid' ? (
                   <ChartGrid feed={feed} store={store} draw={draw} positions={acct.positions} history={acct.history} settings={st} setSettings={setSettings} theme={theme}
                     leverage={lev} setLev={setLev} margin={margin} setMargin={setMargin} onInstant={side => open(side, undefined, { tp: null, sl: null })}
                     tfs={gridTfs} setTfs={setGridTfs} chartRef={chart} propsBar={<PropsBar draw={draw} onTrade={(side, _entry, tp, sl) => open(side, undefined, { tp, sl })} />} />
@@ -197,6 +241,7 @@ export default function Trader({ user }: { user: string }) {
         ) : null}
 
         {modal?.kind === 'add' && <AddFundsModal store={store} onClose={() => setModal(null)} />}
+        {!replay && !full && <button className="wlfab" onClick={toggleList} aria-pressed={listOpen} title={listOpen ? 'Close the watchlist' : 'Open the watchlist'} aria-label={listOpen ? 'Close the watchlist' : 'Open the watchlist'}><Icon n="sidebar" size={22} /></button>}
         <Tour />
         <div id="toast" className={toast ? 'show ' + toast.kind : ''}>{toast?.msg}</div>
       </div>

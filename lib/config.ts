@@ -65,15 +65,20 @@ export const SPOT_COINS: SpotCoin[] = [
 ];
 export const spotOf = (sym: string) => SPOT_COINS.find(s => s.sym === sym) ?? SPOT_COINS[0];
 
+// dres / cb are what Deribit and Coinbase are asked for; when shorter than sec, candles are combined
 export interface Tf { k: string; sec: number; dres: string; cb: number }
 export const TFS: Tf[] = [
   { k: '1m',  sec: 60,    dres: '1',   cb: 60 },
+  { k: '3m',  sec: 180,   dres: '3',   cb: 60 },
   { k: '5m',  sec: 300,   dres: '5',   cb: 300 },
   { k: '15m', sec: 900,   dres: '15',  cb: 900 },
+  { k: '30m', sec: 1800,  dres: '30',  cb: 900 },
   { k: '1h',  sec: 3600,  dres: '60',  cb: 3600 },
+  { k: '4h',  sec: 14400, dres: '60',  cb: 3600 },   // no 4h at either exchange: built from 1h
   { k: '6h',  sec: 21600, dres: '360', cb: 21600 },
   { k: '1D',  sec: 86400, dres: '1D',  cb: 86400 },
 ];
+export const DAY_TF = TFS[TFS.length - 1];
 
 export const TEMPLATES: Template[] = [
   { name: 'Scalp',        rr: 1.5, sl: 0.30, margin: 50, lev: 25 },
