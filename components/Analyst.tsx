@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { DISCLAIMER, checklist, fundamentals, latestPrice, parseAsk, previewOf, readMarket, toMarkdown, tradeLevels, type Preview, type Read, type Section, type Topic } from '@/lib/analyst';
-import { SYSTEM, buildContext } from '@/lib/aiContext';
+import { SYSTEM, buildContext, snapshot, type Snapshot } from '@/lib/aiContext';
 import { explain, loadAi, providerOf, streamReply, type AiConfig, type Turn } from '@/lib/llm';
 import { AI_CHANGED, openSettings } from './AiSettings';
 import { FUT_SYMS } from '@/lib/config';
@@ -14,7 +14,7 @@ import { fmt, sgn, usd } from '@/lib/format';
 import type { AccountStore } from '@/lib/store';
 import type { Account, Side } from '@/lib/types';
 
-interface Msg { id: number; me?: boolean; text: string; parts?: Section[]; trade?: number; charts?: Preview[]; md?: string }   // trade: an order this message opened; md: the AI's reply
+interface Msg { id: number; me?: boolean; text: string; parts?: Section[]; trade?: number; charts?: Preview[]; md?: string; snap?: Snapshot }   // trade: an order this message opened; md: the AI's reply; snap: what it saw
 const ASK: Partial<Record<Topic, string>> = {
   full: 'Give me a full analysis.', rsi: 'What is RSI telling us here?', action: 'Read the price action.', swings: 'Where are the swing highs and lows, and what do they mean?',
   levels: 'Which support and resistance levels matter now?', trend: 'What is the trend, on this and the higher timeframe?', indicators: 'What do the indicators say together?',
@@ -172,6 +172,8 @@ function Panel({ acct, store, sym, tf, price, blocked, onOpenChart, ai, onClose 
     const pos = kind === 'o' ? here : undefined;
     const done = kind === 'c' ? acct.history.find(t => String(t.id) === key) : undefined;
     const past = history();
+    // the last time this same thing was analysed, in this chat or an earlier one on this market
+    const previous = [...msgs, ...chats.flatMap(c => c.msgs)].flatMap(m => (m.snap && m.snap.target === target && m.snap.tf === at ? [m.snap] : [])).sort((a, b) => b.at - a.at)[0];
     say({ me: true, text: question });
     const controller = new AbortController(), label = `${providerOf(ai.provider).label} · ${ai.model} · ${sym} ${at}`;
     stop.current = controller;
@@ -183,12 +185,13 @@ function Panel({ acct, store, sym, tf, price, blocked, onOpenChart, ai, onClose 
         readMarket(sym, at).catch(() => null),
         news ? fundamentals(sym).then(p => toMarkdown(p.slice(1))).catch(() => '') : '',
       ]);
-      const data = r ? buildContext({ read: r, acct, position: pos, closed: done, headlines }) : `No candles for ${sym} could be loaded just now. Say so if the question needs prices.\n\n${headlines}`;
+      const data = r ? buildContext({ read: r, acct, position: pos, closed: done, headlines, previous }) : `No candles for ${sym} could be loaded just now. Say so if the question needs prices.\n\n${headlines}`;
       const charts = r && topic === 'plan' ? (['long', 'short'] as const).map(s => previewOf(r, s, lev)) : undefined;
       reply = say({ text: label, md: '', charts });
       await streamReply(ai, SYSTEM, [...past.filter((_, i) => i < past.length - (past[past.length - 1]?.role === 'user' ? 1 : 0)), { role: 'user', content: `<app_data>\n${data}\n</app_data>\n\n${question}` }],
         controller.signal, delta => { got += delta; timer ??= setTimeout(flush, 80); });
       if (!got) got = '_The model returned no text._';
+      else if (r) patch(reply, { snap: snapshot(r, target, pos) });
     } catch (e) {
       got += controller.signal.aborted ? '\n\n_Stopped._' : `${got ? '\n\n' : ''}> ${explain(e)}`;
     }
