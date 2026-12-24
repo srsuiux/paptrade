@@ -8,14 +8,13 @@ import type { Account } from '@/lib/types';
 import type { AccountStore } from '@/lib/store';
 import type { DrawStore } from '@/lib/drawStore';
 import { usePersisted } from '@/lib/persist';
-import BalanceMenu from './BalanceMenu';
 import AddCoinModal from './AddCoinModal';
 import { onCustomChange, removeCoin } from '@/lib/customCoins';
 import { fetchQuotes, quoteKey as ysym, type Quote as Q } from '@/lib/quotes';
 
 
 /** TradingView-style symbol list on the right of the chart, grouped by market. */
-export default function Watchlist({ feed, acct, store, draw, onAdd, onSymbol, children }: { children?: ReactNode; feed: MarketFeed; acct: Account; store: AccountStore; draw: DrawStore; onAdd: () => void; onSymbol: (s: string) => void }) {
+export default function Watchlist({ feed, acct, store, draw, onSymbol, children }: { children?: ReactNode; feed: MarketFeed; acct: Account; store: AccountStore; draw: DrawStore; onSymbol: (s: string) => void }) {
   const [quotes, setQuotes] = useState<Record<string, Q>>({});
   const [ver, setVer] = useState(0);   // bumps when coins are added or removed
   const [adding, setAdding] = useState<'Crypto' | 'Stocks' | null>(null);
@@ -69,7 +68,7 @@ export default function Watchlist({ feed, acct, store, draw, onAdd, onSymbol, ch
     <aside id="watchlist" ref={root} aria-label="Markets">
       <div className="wlgrip" role="separator" aria-orientation="vertical" aria-label="Drag to resize the watchlist" title="Drag to resize · double-click to reset" tabIndex={0}
         onPointerDown={drag} onDoubleClick={() => setW(null)} onKeyDown={nudge} />
-      <div className="wlhead"><b>Watchlist</b><BalanceMenu store={store} acct={acct} onAdd={onAdd} /></div>
+      <div className="wlhead"><b>Watchlist</b></div>
       <div className="wlcols"><span>Symbol</span><span>Last</span><span>Chg</span><span>Chg%</span></div>
       <div className="wlscroll">
         {groups.map(({ cat, rows }) => {

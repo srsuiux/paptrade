@@ -6,7 +6,7 @@ type Step = { sel?: string; title: string; body: string; side?: 'left' | 'right'
 
 const STEPS: Step[] = [
   { title: 'Welcome to practice trading', body: 'This takes about a minute. You trade with simulated money, so you can learn how a trade works with nothing at stake. This tour is only about how the screen works.', side: 'center' },
-  { sel: '#watchlist', title: 'Markets', body: 'Pick a market here: crypto, futures, gold, oil, forex or stocks. Click a row to load it on the chart. Your practice balance is the gold number at the top.', side: 'left' },
+  { sel: '#watchlist', title: 'Markets', body: 'Pick a market here: crypto, futures, gold, oil, forex or stocks. Click a row to load it on the chart. Your practice balance is in the header, beside Trade Quest.', side: 'left' },
   { sel: '#chartRow', title: 'The chart', body: 'Prices move here. Change the timeframe, chart type and indicators from the toolbar above, and use "Chart settings" for more. Scroll to zoom, drag to move.', side: 'bottom' },
   { sel: '#drawbar', title: 'Drawing tools', body: 'Mark levels and trends: lines, rays, Fibonacci, boxes and text. They are saved for you.', side: 'right' },
   { sel: '#orderdock', title: 'Place a practice trade', body: 'Choose leverage and margin, then press Long if you expect the price to rise, or Short if you expect it to fall. Set a stop loss so a bad trade has a limit. Remember that more leverage means a faster loss.', side: 'left' },

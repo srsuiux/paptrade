@@ -10,6 +10,8 @@ import AlertsMenu from './AlertsMenu';
 import { TOUR_EVENT } from './Tour';
 import { DatabasePanel } from './LocalDbGate';
 import Icon from './Icon';
+import { openSettings } from './AiSettings';
+import { loadAi, providerOf } from '@/lib/llm';
 import { usePopPos } from './usePopPos';
 
 export interface ViewState { list: boolean; info: boolean; trade: boolean; positions: boolean; tools: boolean }
@@ -65,6 +67,8 @@ export default function TopBar({ feed, acct, store, draw, themePref, onAdd, note
           <button className="srow sbtn" onClick={() => { setSetOpen(false); onFull(); }}><span>{full ? 'Exit full screen' : 'Full screen'}</span><span className="kbd">F</span></button>
           <button className="srow sbtn" onClick={() => { setSetOpen(false); window.dispatchEvent(new Event(TOUR_EVENT)); }}><span>Take the tour</span></button>
           <Link className="srow sbtn" href="/trade-practice-gamified" onClick={() => setSetOpen(false)}><span>Trade Quest (practice game)</span><span className="kbd">BTC · ETH</span></Link>
+          <div className="sgroup">AI analyst</div>
+          <button className="srow sbtn" onClick={() => { setSetOpen(false); openSettings(); }}><span>AI model and key…</span><AiStatus /></button>
           <div className="sgroup">Account</div>
           <div className="srow"><span>Practising as</span><b>{user}</b></div>
           <button className="srow sbtn" onClick={onSignOut}><span>Sign out</span></button>
@@ -74,6 +78,12 @@ export default function TopBar({ feed, acct, store, draw, themePref, onAdd, note
       </div>
     </nav>
   );
+}
+
+/** Which provider the analyst uses, if one is set up. Shown only while the menu is open, so it is always current. */
+function AiStatus() {
+  const c = loadAi();
+  return <span className="kbd">{c.key && c.model ? providerOf(c.provider).label : 'Not set'}</span>;
 }
 
 /** Trade Quest's day streak, read after mount so the server and first render agree. */

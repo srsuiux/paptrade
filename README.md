@@ -50,7 +50,7 @@ Your name is kept in a cookie, so opening the site again takes you straight to `
 |---|---|
 | **Top toolbar** | Layout (one chart or 2×2), timeframe, chart type, price scale, indicator presets, reset view, centre on trade and chart settings |
 | **Left bar** | Drawing tools: trend lines, rays, arrows, horizontal and vertical lines, channels, Fibonacci, rectangles, brush, text, long and short position boxes, measure, alerts, magnet and lock |
-| **Chart** | Candles with volume and indicators. Your balance shows at the top right of the watchlist |
+| **Chart** | Candles with volume and indicators. Your balance shows in the header, beside Trade Quest |
 | **Right column** | Watchlist of markets, price details, quick trades, market order and the news feed |
 | **Bottom strip** | Positions, History and Log |
 | **Dock** (bottom centre) | Alerts, Notes and Settings |
@@ -80,7 +80,7 @@ Under the list, a price panel shows the selected market's last price, change, da
 
 ## Practice trading
 
-- **Balance:** you start with $100 of practice money. Click the golden balance at the top of the watchlist for the account details, to add practice money, or to reset the balance to $0.
+- **Balance:** you start with $100 of practice money. Click the balance in the header, beside Trade Quest, for the account details, to add practice money, or to reset the balance to $0.
 - **Long and Short:** one click at market, from the chart's quick bar or the Market order section.
 - **Quick trades:** four ready-made templates (Scalp, Standard, Swing, Runner) with a set stop distance and reward-to-risk ratio.
 - **Market order:** pick leverage (2x to 50x), margin in dollars, and a take profit and stop loss as an automatic ratio, manual prices or none.
@@ -96,6 +96,7 @@ Under the list, a price panel shows the selected market's last price, change, da
 - **History:** at least a week is loaded on every timeframe. Scroll left on crypto to load older candles. The **1D, 3D, 1W and 1M** buttons fit that much time on screen.
 - **Watchlist button:** the round button at the bottom right closes the whole right column and brings it back.
 - **Markets dashboard:** `/practice-trade` shows your balance, open P&L and win rate, the day's top gainers and losers, and a price card for every market. Pick one to open its chart, and use **← Markets** to come back. An open trade is still watched from the dashboard.
+- **Trade analyst:** on a chart screen, the round chat button opens the analyst as the right half of the screen (drag its left edge to resize it, double-click the edge to reset). It works on the market on that chart only, its open trade and its closed trades: swing structure, RSI and divergence, price action, support and resistance, Fibonacci pullbacks, other indicators, position sizing and checks on your stop, target and size. It also explains trading basics, lists what moves each market with recent headlines, and reviews the habits in your closed trades. Each market keeps its own chat history. **Long or short?** asks the model to pick a side with an estimated win chance, shown beside how often that setup won on past candles; neither is a proven probability. It can open a practice Long or Short in one click (stop past the last swing but no more than 3 ATR away, target at twice the risk) or close the open one. The chat is answered by an AI model you set up in the chart's **Settings** menu, the gear in the left sidebar (Claude, OpenAI, Google Gemini or OpenRouter), where the key is checked before it is saved and the strongest reasoning model your key offers is chosen for you: your key stays in your browser, requests go straight to that provider and are billed to you, and signing out removes the key. The candle readings the model is given, the previews and the one-click orders work without it. It is not advice and does not predict.
 - **A link for every asset and timeframe:** the address follows what is on screen, for example `/practice-trade/btc/15m`, so a reload or a shared link opens the same chart. An open trade keeps its own market.
 - **Own tab:** **↗ New tab** (or **↗** on a 2×2 cell) opens that chart full width in a new browser tab, with the same market, timeframe, zoom, indicators, drawings and alerts.
 - **Bar replay:** press **⏪ Replay** to step or play through past candles and practise trades on them (`Space` plays, `.` steps, `L` / `S` trade). Replay trades and drawings are kept only until you leave, and your balance is not touched.
@@ -233,7 +234,7 @@ lib/          market data, indicators, models, alerts, notes and storage
 
 ## Your data
 
-Everything is stored in your own browser (`localStorage`), and nothing is sent to a server except the requests for prices and news. That covers your balance and trades, drawings, alerts, notes, layout and settings. Past prices are also kept, in a separate database that is not part of your backup. Clearing your browser data removes them.
+Everything is stored in your own browser (`localStorage`), and nothing is sent to a server except the requests for prices and news, and, if you connect an AI model, your questions to the analyst with the chart data and practice account they are about, sent to the provider you chose. That covers your balance and trades, drawings, alerts, notes, layout and settings. Past prices are also kept, in a separate database that is not part of your backup. Clearing your browser data removes them.
 
 ## Contributing
 
