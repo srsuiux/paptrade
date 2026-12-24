@@ -8,6 +8,7 @@ import type { AccountStore } from '@/lib/store';
 import type { Theme } from '@/lib/theme';
 import type { Closed, Position, Side } from '@/lib/types';
 import Chart, { type ChartHandle } from './Chart';
+import { openChart } from '@/lib/popout';
 
 interface Props {
   feed: MarketFeed; store: AccountStore; draw: DrawStore; positions: Position[]; history: Closed[];
@@ -46,6 +47,7 @@ export default function ChartGrid(p: Props) {
             <select className="tbsel" value={p.tfs[i]} aria-label={`Timeframe for chart ${i + 1}`} onChange={e => { const n = [...p.tfs]; n[i] = e.target.value; p.setTfs(n); }}>
               {TFS.map(t => <option key={t.k} value={t.k}>{t.k}</option>)}
             </select>
+            <button className="cellpop" title={`Open the ${p.tfs[i]} chart in a new tab`} aria-label={`Open the ${p.tfs[i]} chart in a new tab`} onClick={() => openChart(sym, p.tfs[i], cells.current[i]?.view())}>↗</button>
           </div>
           <Chart ref={h => { cells.current[i] = h; if (i === active) p.chartRef.current = h; }} feed={f} store={p.store} draw={p.draw} positions={p.positions} history={p.history}
             settings={p.settings} setSettings={p.setSettings} theme={p.theme} leverage={p.leverage} setLev={p.setLev} margin={p.margin} setMargin={p.setMargin}

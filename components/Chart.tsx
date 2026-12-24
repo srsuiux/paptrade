@@ -9,6 +9,7 @@ import { hitDrawing, moveHandle, newDrawing, renderDrawing, toolOf, translate, t
 import { analyse, ENTRY, type SignalSet } from '@/lib/signal';
 import { modelStore } from '@/lib/modelStore';
 import InsideCandle from './InsideCandle';
+import type { ChartView } from '@/lib/popout';
 import type { DrawStore } from '@/lib/drawStore';
 import type { ChartSettings } from '@/lib/settings';
 import type { AccountStore } from '@/lib/store';
@@ -18,7 +19,7 @@ import type { Candle, Closed, Position, Side } from '@/lib/types';
 type Mods = Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'metaKey' | 'ctrlKey'>;
 const ALT_TOOLS: Record<string, DrawType> = { KeyT: 'trend', KeyH: 'hline', KeyV: 'vline', KeyF: 'fib' };
 
-export interface ChartHandle { focus(id: number): void; center(): void; reset(): void; range(days: number): void; flash(good: boolean): void; snapshot(): void; exportCsv(): void }
+export interface ChartHandle { focus(id: number): void; center(): void; reset(): void; range(days: number): void; view(): ChartView; restore(v: ChartView): void; flash(good: boolean): void; snapshot(): void; exportCsv(): void }
 interface Props {
   feed: MarketFeed; store: Pick<AccountStore, 'toast' | 'note' | 'setLevel' | 'close'>; draw: DrawStore; positions: Position[]; history: Closed[];
   settings: ChartSettings; setSettings: (p: Partial<ChartSettings>) => void; leverage: number; setLev: (n: number) => void; margin: string; setMargin: (s: string) => void;
@@ -83,6 +84,11 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
     },
     reset() { resetView(); },
     range(days) { showRange(days); },
+    view() {
+      const { visible, offset } = S.view, cs = feed.candles;
+      return { bars: visible, end: offset > 0 ? cs[cs.length - 1 - offset]?.t ?? null : null };
+    },
+    restore(v) { restoreView(v); },
     flash(good) { const b = boxRef.current; if (!b) return; b.classList.remove('flash-up', 'flash-dn'); void b.offsetWidth; b.classList.add(good ? 'flash-up' : 'flash-dn'); },
     snapshot() {
       const cv = cvRef.current; if (!cv) return;
@@ -109,6 +115,18 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
   }
   function resetView() { S.focusId = null; S.view.follow = false; S.measure = null; S.view.visible = 120; S.view.offset = 0; S.manual = null; if (!P.current.settings.autoScale) P.current.setSettings({ autoScale: true }); invalidateRef.current(); }
 
+  /** Show the same stretch of candles as the tab this one was opened from. */
+  async function restoreView({ bars, end }: ChartView) {
+    const tf = feed.tf, last = feed.candles[feed.candles.length - 1];
+    if (!last) return;
+    await feed.loadBack((end ?? last.t) - bars * tf.sec * 1000);
+    if (feed.tf !== tf) return;
+    const cs = feed.candles;
+    let i = cs.length - 1;
+    if (end != null) while (i > 0 && cs[i].t > end) i--;
+    S.view.visible = clamp(bars, 20, MAX_BARS); S.view.offset = cs.length - 1 - i;
+    invalidateRef.current();
+  }
   /** Fit the last `days` days on screen, loading older candles first if needed. */
   async function showRange(days: number) {
     const tf = feed.tf, bars = (days * 86400) / tf.sec;
