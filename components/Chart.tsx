@@ -18,7 +18,7 @@ import type { Candle, Closed, Position, Side } from '@/lib/types';
 type Mods = Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'metaKey' | 'ctrlKey'>;
 const ALT_TOOLS: Record<string, DrawType> = { KeyT: 'trend', KeyH: 'hline', KeyV: 'vline', KeyF: 'fib' };
 
-export interface ChartHandle { focus(id: number): void; center(): void; reset(): void; flash(good: boolean): void; snapshot(): void; exportCsv(): void }
+export interface ChartHandle { focus(id: number): void; center(): void; reset(): void; range(days: number): void; flash(good: boolean): void; snapshot(): void; exportCsv(): void }
 interface Props {
   feed: MarketFeed; store: AccountStore; draw: DrawStore; positions: Position[]; history: Closed[];
   settings: ChartSettings; setSettings: (p: Partial<ChartSettings>) => void; leverage: number; setLev: (n: number) => void; margin: string; setMargin: (s: string) => void;
@@ -29,6 +29,8 @@ interface Props {
 
 const FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
 const AX = 76, TX = 24;
+const MAX_BARS = 15000;   // most candles on screen: a week and a half of 1m
+const STEPS = [60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400, 172800, 604800, 1209600, 2592000, 7776000, 31536000];   // time axis label spacing, seconds
 const INSIDE_TFS = ['5m', '15m'];   // timeframes with the inside-candle view
 const hexA = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
 
@@ -64,7 +66,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
     focusId: null as number | null, hover: null as null | { x: number; y: number },
     drag: null as null | { x: number; y: number; off: number; man: null | { lo: number; hi: number } },
     lineDrag: null as LineDrag | null, measure: null as Measure | null, LY: null as Layout | null,
-    IND: null as IndSet | null, SIG: null as SignalSet | null, HA: null as Candle[] | null, key: '', W: 0, H: 0, DPR: 1, dirty: false,
+    IND: null as IndSet | null, indAt: 0, shape: '', SIG: null as SignalSet | null, HA: null as Candle[] | null, key: '', W: 0, H: 0, DPR: 1, dirty: false,
     creating: null as null | { id: number; idx: number; down: { x: number; y: number } },
     edit: null as null | { id: number; kind: 'handle' | 'body'; i: number; start: Pt; orig: Pt[] },
     axis: null as null | { y0: number; lo: number; hi: number }, brushing: false,
@@ -80,6 +82,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       startFocus((keep ?? ps[ps.length - 1]).id);
     },
     reset() { resetView(); },
+    range(days) { showRange(days); },
     flash(good) { const b = boxRef.current; if (!b) return; b.classList.remove('flash-up', 'flash-dn'); void b.offsetWidth; b.classList.add(good ? 'flash-up' : 'flash-dn'); },
     snapshot() {
       const cv = cvRef.current; if (!cv) return;
@@ -106,7 +109,22 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
   }
   function resetView() { S.focusId = null; S.view.follow = false; S.measure = null; S.view.visible = 120; S.view.offset = 0; S.manual = null; if (!P.current.settings.autoScale) P.current.setSettings({ autoScale: true }); invalidateRef.current(); }
 
-  useEffect(() => { S.focusId = null; S.view.follow = false; S.view.offset = 0; S.measure = null; S.sr = null; S.key = ''; S.manual = null; S.creating = null; setMenu(null); setInside(null); invalidateRef.current(); }, [props.resetKey, S]);
+  /** Fit the last `days` days on screen, loading older candles first if needed. */
+  async function showRange(days: number) {
+    const tf = feed.tf, bars = (days * 86400) / tf.sec;
+    if (!feed.candles.length) return;
+    if (bars > MAX_BARS) { store.toast(`Too many ${tf.k} candles for that range. Pick a longer timeframe.`); return; }
+    if (bars < 10) { store.toast(`Too few ${tf.k} candles for that range. Pick a shorter timeframe.`); return; }
+    const from = feed.candles[feed.candles.length - 1].t - days * 86400000;
+    await feed.loadBack(from);
+    if (feed.tf !== tf) return;
+    const cs = feed.candles, first = cs.findIndex(c => c.t > from);
+    S.focusId = null; S.view.follow = false; S.view.offset = 0; S.manual = null; S.view.visible = clamp(cs.length - first, 20, MAX_BARS);
+    if (!P.current.settings.autoScale) P.current.setSettings({ autoScale: true });
+    invalidateRef.current();
+  }
+
+  useEffect(() => { S.focusId = null; S.view.follow = false; S.view.offset = 0; if (S.view.visible > 400) S.view.visible = 120; S.measure = null; S.sr = null; S.key = ''; S.manual = null; S.creating = null; setMenu(null); setInside(null); invalidateRef.current(); }, [props.resetKey, S]);
   useEffect(() => { invalidateRef.current(); }, [inside]);
   useEffect(() => { invalidateRef.current(); }, [props.positions, props.history, props.settings, props.leverage, props.theme]);
   useEffect(() => { if (props.settings.autoScale) S.manual = null; }, [props.settings.autoScale, S]);
@@ -154,7 +172,11 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       const n = candles.length;
       if (n < 2) { g.fillStyle = C.muted; g.font = '13px ' + FONT; g.textAlign = 'center'; g.fillText('Loading market data…', W / 2, H / 2); legend.innerHTML = ''; return; }
       const key = `${n}|${candles[0].t}|${candles[n - 1].c}|${candles[n - 1].h}|${candles[n - 1].l}|${tf.k}|${fs.sym}|${JSON.stringify(st.p)}`;
-      if (S.key !== key || !S.IND) { S.IND = computeAll(candles, tf.sec, st.p); S.SIG = null; S.HA = st.type === 'ha' ? heikinAshi(candles) : null; S.key = key; }
+      // with a week of candles, recalculating on every tick is too slow: a price change alone waits up to 0.3s
+      const shape = `${n}|${candles[0].t}|${tf.k}|${fs.sym}|${JSON.stringify(st.p)}`;
+      if (!S.IND || S.shape !== shape || (S.key !== key && (n < 3000 || Date.now() - S.indAt > 300))) {
+        S.IND = computeAll(candles, tf.sec, st.p); S.SIG = null; S.HA = st.type === 'ha' ? heikinAshi(candles) : null; S.key = key; S.shape = shape; S.indAt = Date.now();
+      }
       if (st.type === 'ha' && !S.HA) S.HA = heikinAshi(candles);
       const IND = S.IND, show = st.show, up = st.upColor, dn = st.dnColor, dc = st.type === 'ha' && S.HA ? S.HA : candles;
 
@@ -162,7 +184,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       const hv = show.vol ? Math.round(avail * 0.13) : 0, hr = show.rsi ? Math.round(avail * 0.17) : 0, hm = show.macd ? Math.round(avail * 0.17) : 0;
       const hs = show.stoch ? Math.round(avail * 0.15) : 0, hp = avail - hv - hr - hm - hs;
       focusStep();
-      view.visible = clamp(view.visible, 20, 400);
+      view.visible = clamp(view.visible, 20, MAX_BARS);
       view.offset = clamp(view.offset, -Math.floor(view.visible * 0.75), Math.max(0, n - 10));
       const SL = view.visible + 6, cw = pw / SL, end = n - 1 - view.offset, start = end - view.visible + 1;
       const X = (i: number) => (i - start + 0.5) * cw, i0 = Math.max(0, start), i1 = Math.min(end, n - 1);
@@ -197,6 +219,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         return a + (t - candles[a].t) / (candles[a + 1].t - candles[a].t);
       };
       const dctx: DCtx = { g, W, pw, hp, pt: q => ({ x: X(tToIdx(q.t)), y: Y(q.p) }), priceY: Y, timeX: t => X(tToIdx(t)), fmtP: v => fmt(v, dec), barMs: ms, up, dn, lev: P.current.leverage, bg: C.bg, ink: C.ink, float: C.float };
+      if (start < 100 && !feed.filling) feed.loadBack(candles[0].t - view.visible * ms);   // scrolled to the oldest candle: fetch more
       S.LY = { pw, hp, avail, cw, start, n, lo, hi, Y, priceAt, idxToT, tToIdx, d: dctx };
 
       const tLabel = (t: number, full?: boolean) => {
@@ -223,10 +246,17 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         const y = Math.round(Y(st.pct ? base * (1 + v / 100) : v)) + 0.5;
         g.fillStyle = C.muted; g.fillText(st.pct ? `${v > 0 ? '+' : ''}${v.toFixed(nt.dec)}%` : f(v, Math.max(nt.dec, dec > 2 ? dec - 1 : 0)), pw + 8, y);
       }
-      const stepN = Math.max(1, Math.ceil(95 / cw)); g.textAlign = 'center';
-      for (let i = i0; i <= i1; i++) {
-        if (i % stepN) continue; const x = Math.round(X(i)) + 0.5;
-        g.fillStyle = C.muted; g.fillText(tLabel(candles[i].t), x, avail + TX / 2);
+      // time axis: labels on round local times (hours, midnights, months), however far out the zoom is
+      const gap = 80, step = STEPS.find(s => s >= tf.sec && (s / tf.sec) * cw >= gap) ?? STEPS[STEPS.length - 1];
+      const slot = (t: number) => Math.floor((t - new Date(t).getTimezoneOffset() * 60000) / (step * 1000));
+      g.textAlign = 'center'; let lastX = -Infinity;
+      for (let i = Math.max(1, i0); i <= i1; i++) {
+        if (slot(candles[i].t) === slot(candles[i - 1].t)) continue;
+        const x = Math.round(X(i)) + 0.5; if (x - lastX < gap * 0.75 || x > pw - 20) continue;
+        lastX = x;
+        const d = new Date(candles[i].t), newDay = d.getDate() !== new Date(candles[i - 1].t).getDate();
+        g.fillStyle = newDay ? C.text : C.muted;
+        g.fillText(step >= 2592000 ? `${MON[d.getMonth()]} ${d.getFullYear()}` : newDay ? `${MON[d.getMonth()]} ${d.getDate()}` : tLabel(candles[i].t), x, avail + TX / 2);
       }
       g.strokeStyle = C.line; g.beginPath(); g.moveTo(pw + 0.5, 0); g.lineTo(pw + 0.5, H); g.moveTo(0, avail + 0.5); g.lineTo(W, avail + 0.5);
       if (hv) { g.moveTo(0, hp + 0.5); g.lineTo(W, hp + 0.5); }
@@ -234,6 +264,8 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       if (hm) { g.moveTo(0, hp + hv + hr + 0.5); g.lineTo(W, hp + hv + hr + 0.5); }
       if (hs) { g.moveTo(0, hp + hv + hr + hm + 0.5); g.lineTo(W, hp + hv + hr + hm + 0.5); }
       g.stroke();
+
+      g.save(); g.beginPath(); g.rect(0, 0, pw, hp); g.clip();   // lines stay inside the price pane
 
       // Bollinger bands
       if (show.bb) {
@@ -283,6 +315,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
             continue;
           }
           g.fillRect(x, Math.round(yh), 1, Math.max(1, Math.round(yl - yh)));
+          if (cw < 2) continue;   // zoomed far out: the high to low line is all there is room for
           const bx = Math.round(x - bw / 2), by = Math.round(Math.min(yo, yc)), bh = Math.max(1, Math.round(Math.abs(yo - yc)));
           if (st.type === 'hollow' && isUp) { g.fillStyle = C.bg; g.fillRect(bx, by, bw, bh); g.lineWidth = 1; g.strokeRect(bx + 0.5, by + 0.5, Math.max(0, bw - 1), Math.max(0, bh - 1)); }
           else g.fillRect(bx, by, bw, bh);
@@ -324,6 +357,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
           g.font = 'bold 11px ' + FONT; g.textAlign = 'center'; g.fillText(`${long ? 'L' : 'S'} ${k.r > 0 ? '✓' : '✗'}`, x, y + (long ? 15 : -15));
         }
       }
+      g.restore();
       const level = (v: number, color: string, label: string, dash: number[]) => {
         const y = Math.round(Y(v)) + 0.5; if (y < 4 || y > hp - 4) return;
         g.setLineDash(dash); g.strokeStyle = color; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.setLineDash([]);
@@ -656,7 +690,10 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
     const onLeave = () => { if (!S.drag) { S.hover = null; invalidate(); } };
     let panRest = 0;
     function zoom(factor: number, x?: number) {
-      const L = S.LY, v = S.view, next = clamp(Math.round(v.visible * factor), 20, 400);
+      const L = S.LY, v = S.view, most = clamp(Math.round(feed.candles.length * 1.2), 400, MAX_BARS);
+      // zooming out past the oldest candle loads more of them
+      if (factor > 1 && v.visible * factor > feed.candles.length - v.offset && feed.candles.length) feed.loadBack(feed.candles[0].t - v.visible * feed.tf.sec * 1000);
+      const next = clamp(Math.round(v.visible * factor), 20, most);
       // when scrolled back, keep the candle under the cursor still; at the live edge, stay pinned to it
       if (L && x != null && v.offset !== 0) {
         const idx = x / L.cw - 0.5 + L.start, cw = (S.W - AX) / (next + 6);

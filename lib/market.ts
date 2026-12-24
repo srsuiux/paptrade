@@ -1,20 +1,28 @@
-import { FUT_SYMS, TFS, futOf, type FutSym, type Tf } from './config';
+import { DAY_TF, FUT_SYMS, TFS, futOf, type FutSym, type Tf } from './config';
+import { KEEP, joinOlder, readCandles, writeCandles } from './candleCache';
+import { coinbasePager, collect, deribitPager, type Pager } from './history';
 import type { Candle, Mkt, Mode, Tick } from './types';
 
 interface Provider {
   name: string; kind: 'futures' | 'spot' | 'delayed';
-  history(t: Tf): Promise<Candle[]>;
+  history(t: Tf): Promise<Candle[]>;          // the latest candles, quickly
+  older?(t: Tf): Pager;                       // further back, a page at a time (exchanges only)
   open(onTick: (t: Tick) => void, onClose: () => void): Promise<void>;
   close(): void;
 }
 
 function makeProvider(cfg: {
   name: string; kind: 'futures' | 'spot'; url: string; subscribe: unknown;
-  history: (t: Tf) => Promise<Candle[]>; parse: (m: any) => Tick[] | null;
+  older: (t: Tf) => Pager; parse: (m: any) => Tick[] | null;
 }): Provider {
   let ws: WebSocket | null = null;
   return {
-    name: cfg.name, kind: cfg.kind, history: cfg.history,
+    name: cfg.name, kind: cfg.kind, older: cfg.older,
+    async history(t) {
+      const pager = cfg.older(t), h = await collect(pager, t.sec * 1000, undefined, Math.min(pager.size, 1500));
+      if (h.length < 2) throw new Error('no data');
+      return h;
+    },
     open(onTick, onClose) {
       return new Promise<void>((resolve, reject) => {
         let got = false, done = false;
@@ -40,13 +48,7 @@ function makeProvider(cfg: {
 const deribit = (fs: FutSym) => makeProvider({
   name: `Deribit ${fs.deribit}`, kind: 'futures', url: 'wss://www.deribit.com/ws/api/v2',
   subscribe: { jsonrpc: '2.0', id: 1, method: 'public/subscribe', params: { channels: [`ticker.${fs.deribit}.100ms`, `trades.${fs.deribit}.100ms`] } },
-  async history(t) {
-    const end = Date.now(), start = end - t.sec * 1000 * 300;
-    const r = await fetch(`https://www.deribit.com/api/v2/public/get_tradingview_chart_data?instrument_name=${fs.deribit}&start_timestamp=${start}&end_timestamp=${end}&resolution=${t.dres}`);
-    const d = (await r.json()).result;
-    if (!d || !d.ticks || d.ticks.length < 2) throw new Error('no data');
-    return d.ticks.map((x: number, i: number) => ({ t: x, o: d.open[i], h: d.high[i], l: d.low[i], c: d.close[i], v: d.volume[i] }));
-  },
+  older: t => deribitPager(fs, t),
   parse(m) {
     if (m.method !== 'subscription') return null;
     const { channel, data } = m.params;
@@ -64,12 +66,7 @@ const deribit = (fs: FutSym) => makeProvider({
 const coinbase = (fs: FutSym) => makeProvider({
   name: `Coinbase ${fs.coinbase} spot`, kind: 'spot', url: 'wss://ws-feed.exchange.coinbase.com',
   subscribe: { type: 'subscribe', product_ids: [fs.coinbase], channels: ['ticker'] },
-  async history(t) {
-    const r = await fetch(`https://api.exchange.coinbase.com/products/${fs.coinbase}/candles?granularity=${t.cb}`);
-    const a = await r.json();
-    if (!Array.isArray(a) || !a.length) throw new Error('no data');
-    return a.map((x: number[]) => ({ t: x[0] * 1000, o: x[3], h: x[2], l: x[1], c: x[4], v: x[5] })).sort((p: Candle, q: Candle) => p.t - q.t);
-  },
+  older: t => coinbasePager(fs, t),
   parse(m) {
     if (m.type !== 'ticker' || !m.price) return null;
     const p = +m.price, o = +m.open_24h;
@@ -102,8 +99,12 @@ const yahoo = (fs: FutSym): Provider => {
   };
 };
 
+const WEEK = 7 * 86400;
+/** How many candles to have loaded: at least a week, and enough for the long averages. */
+const wanted = (t: Tf) => Math.max(1500, Math.ceil(WEEK / t.sec));
+
 export function genDemo(t: Tf, base: number): Candle[] {
-  const n = 300, ms = t.sec * 1000, end = Math.floor(Date.now() / ms) * ms, sig = 0.0007 * Math.sqrt(t.sec / 60);
+  const n = wanted(t), ms = t.sec * 1000, end = Math.floor(Date.now() / ms) * ms, sig = 0.0007 * Math.sqrt(t.sec / 60);
   let p = base * (1 - 0.01 * Math.random()), drift = 0;
   const out: Candle[] = [];
   for (let i = 0; i < n; i++) {
@@ -140,6 +141,11 @@ export class MarketFeed {
   private tickers = new Set<() => void>();   // fires every tick (chart)
   private watchers = new Set<() => void>();  // throttled, for React
   private pending = false;
+  private series = '';          // cache key of the candles on the chart; '' when they are not real
+  private hgen = 0;             // changes whenever the candle series is replaced
+  filling: Promise<void> | null = null;   // older candles on their way
+  private noOlder = false; private retryOlder = 0;
+  private saver: ReturnType<typeof setInterval> | undefined;
 
   onTickEvent = (fn: () => void) => { this.tickers.add(fn); return () => { this.tickers.delete(fn); }; };
   subscribe = (fn: () => void) => { this.watchers.add(fn); return () => { this.watchers.delete(fn); }; };
@@ -155,6 +161,7 @@ export class MarketFeed {
     const g = ++this.gen; clearTimeout(this.retry); clearInterval(this.demoTimer);
     this.provider?.close(); this.provider = null;
     const fs = this.fs, tf = this.tf;
+    this.save(); this.series = ''; this.hgen++; this.filling = null; this.loadingHist = false;
     this.mode = 'connecting'; this.daily = []; this.candles = []; this.mkt = emptyMkt(); this.bump(true); this.tickers.forEach(t => t());
     for (const p of fs.yahoo ? [yahoo(fs)] : fs.deribit ? [deribit(fs), coinbase(fs)] : [coinbase(fs)]) {
       try {
@@ -162,7 +169,9 @@ export class MarketFeed {
         const h = await withTimeout(p.history(tf), 7000);
         if (g !== this.gen) { p.close(); return; }
         if (!h || h.length < 2) throw new Error('empty');
-        this.candles = h; this.mkt.price = h[h.length - 1].c;
+        const saved = await readCandles(this.keyOf(p, tf));
+        if (g !== this.gen) { p.close(); return; }
+        this.candles = joinOlder(saved, h); this.mkt.price = h[h.length - 1].c;
         await p.open(t => { if (g === this.gen) this.tick(t); }, () => this.streamClosed(g));
         if (g !== this.gen) { p.close(); return; }
         this.provider = p; this.goLive(p); return;
@@ -180,7 +189,9 @@ export class MarketFeed {
   }
   private goLive(p: Provider) {
     const g = this.gen;
-    p.history(TFS[5]).then(d => { if (g === this.gen) { this.daily = d; this.tickers.forEach(t => t()); } }).catch(() => {});
+    this.adopt(p, this.tf);
+    clearInterval(this.saver); this.saver = setInterval(() => this.save(), 60000);
+    p.history(DAY_TF).then(d => { if (g === this.gen) { this.daily = d; this.tickers.forEach(t => t()); } }).catch(() => {});
     this.mode = 'live'; this.everLive = true; clearInterval(this.demoTimer);
     this.srcName = p.kind === 'futures' ? 'Deribit perpetual' : p.kind === 'delayed' ? 'Yahoo Finance · may be delayed' : 'Coinbase spot';
     this.status = { kind: 'live', text: p.kind === 'futures' ? `LIVE · ${p.name}` : p.kind === 'delayed' ? `${p.name} · refreshed every few seconds, some markets delayed up to 15 min` : `LIVE · ${p.name} (futures feed unreachable, using spot price)` };
@@ -190,7 +201,7 @@ export class MarketFeed {
     this.mode = 'demo'; this.candles = genDemo(this.tf, this.fs.demoBase);
     const p = this.candles[this.candles.length - 1].c;
     this.mkt = { ...emptyMkt(), price: p, mark: p, index: p, funding: 0.0001 };
-    this.daily = genDemo(TFS[5], p);
+    this.daily = genDemo(DAY_TF, p);
     this.srcName = 'Simulated prices';
     this.status = { kind: 'warn', text: 'DEMO · simulated prices, no live connection' };
     this.onMode('demo');
@@ -211,27 +222,68 @@ export class MarketFeed {
     for (const k of ['mark', 'index', 'funding', 'oi', 'high24', 'low24', 'chg24'] as const) { const v = t[k]; if (v != null && isFinite(v)) m[k] = v; }
     const cs = this.candles;
     if (!this.loadingHist && cs.length) {
-      const ms = this.tf.sec * 1000, b = Math.floor((t.ts || Date.now()) / ms) * ms, c = cs[cs.length - 1];
+      const ms = this.tf.sec * 1000, c = cs[cs.length - 1], at = t.ts || Date.now();
+      // daily candles do not all start at midnight UTC (Deribit's start at 08:00), so count on from the last one
+      const b = this.tf.sec >= 86400 ? c.t + Math.floor((at - c.t) / ms) * ms : Math.floor(at / ms) * ms;
       if (b > c.t) {
         cs.push({ t: b, o: c.c, h: Math.max(c.c, t.price), l: Math.min(c.c, t.price), c: t.price, v: t.size || 0 });
-        if (cs.length > 1500) cs.shift();
+        if (cs.length > KEEP) cs.shift();
       } else { c.c = t.price; c.h = Math.max(c.h, t.price); c.l = Math.min(c.l, t.price); c.v += t.size || 0; }
     }
     this.onPrice(this.fs.sym, t.price);
     this.tickers.forEach(f => f()); this.bump();
   }
 
+  private keyOf(p: Provider, tf: Tf) { return `${p.name}|${tf.k}`; }
+  private save() { if (this.series && this.candles.length > 1) writeCandles(this.series, this.candles); }
+  /** The candles now on the chart are real ones for this provider and timeframe: keep them, and fill in up to a week. */
+  private adopt(p: Provider, tf: Tf) {
+    this.series = this.keyOf(p, tf); this.noOlder = !p.older; this.retryOlder = 0; this.filling = null;
+    const want = wanted(tf);
+    if (this.candles.length < want) this.loadBack(this.candles[this.candles.length - 1].t - (want - 1) * tf.sec * 1000).then(() => this.save());
+    else this.save();
+  }
+  /** Load older candles until the chart reaches back to `from`, or the source has no more. */
+  async loadBack(from: number): Promise<void> {
+    const h = this.hgen;
+    while (this.filling) await this.filling;   // one load at a time
+    const p = this.provider, tf = this.tf;
+    if (h !== this.hgen || this.noOlder || !p?.older || !this.series || Date.now() < this.retryOlder) return;
+    const job = this.fill(p.older(tf), tf.sec * 1000, from, h).finally(() => { if (this.filling === job) this.filling = null; });
+    this.filling = job;
+    return job;
+  }
+  private async fill(pager: Pager, ms: number, from: number, h: number) {
+    try {
+      while (h === this.hgen && this.candles.length < KEEP && this.candles[0].t > from) {
+        const got = await collect(pager, ms, undefined, Math.min(pager.size, KEEP - this.candles.length), this.candles[0].t);
+        if (h !== this.hgen) return;
+        const older = got.filter(c => c.t < this.candles[0].t);
+        if (!older.length) { this.noOlder = true; break; }
+        this.candles = older.concat(this.candles);
+        this.tickers.forEach(t => t()); this.bump();
+      }
+    } catch { this.retryOlder = Date.now() + 15000; }   // offline or rate limited: try again later
+  }
+
   setSymbol(sym: string) { if (sym === this.fs.sym) return; this.fs = futOf(sym); this.everLive = false; this.start(); }
 
   async setTf(tf: Tf) {
+    if (this.mode === 'connecting') { this.tf = tf; this.start(); return; }   // the load in flight is for the old timeframe
+    this.save();
     this.tf = tf;
-    if (this.mode === 'live' && this.provider) {
+    const p = this.provider, h = ++this.hgen;
+    this.series = ''; this.filling = null;
+    if (this.mode === 'live' && p) {
       this.loadingHist = true;
-      try { this.candles = await this.provider.history(tf); } catch { /* keep old candles */ }
-      this.loadingHist = false;
+      try {
+        const [fresh, saved] = await Promise.all([p.history(tf), readCandles(this.keyOf(p, tf))]);
+        if (h !== this.hgen) return;   // another timeframe was picked while this one loaded
+        this.candles = joinOlder(saved, fresh); this.loadingHist = false; this.adopt(p, tf);
+      } catch { if (h !== this.hgen) return; this.loadingHist = false; this.start(); return; }   // never show one timeframe's candles as another's
     } else if (this.mode === 'demo') this.candles = genDemo(tf, this.mkt.price ?? this.fs.demoBase);
     this.tickers.forEach(t => t()); this.bump(true);
   }
 
-  stop() { this.gen++; clearTimeout(this.retry); clearInterval(this.demoTimer); this.provider?.close(); this.provider = null; }
+  stop() { this.save(); this.series = ''; this.hgen++; this.gen++; this.loadingHist = false; clearTimeout(this.retry); clearInterval(this.demoTimer); clearInterval(this.saver); this.provider?.close(); this.provider = null; }
 }

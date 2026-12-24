@@ -1,3 +1,4 @@
+import { aggregate } from './history';
 // Server side: Yahoo Finance's public chart endpoint (no API key). Browsers cannot call it directly (CORS).
 const UA = { 'User-Agent': 'Mozilla/5.0' };
 export const okSymbol = (s: string) => /^[A-Za-z0-9=^.\-]{1,14}$/.test(s);
@@ -19,25 +20,17 @@ export async function quote(symbol: string) {
   return { price: m.regularMarketPrice as number, prev: (m.chartPreviousClose ?? m.previousClose) as number };
 }
 
-// seconds per candle -> [Yahoo interval, range, bucket seconds when Yahoo has no such interval]
+// seconds per candle -> [Yahoo interval, range, bucket seconds when Yahoo has no such interval]. Each covers more than a week.
 const MAP: Record<number, [string, string, number?]> = {
-  60: ['1m', '1d'], 300: ['5m', '5d'], 900: ['15m', '5d'], 3600: ['60m', '1mo'], 21600: ['60m', '3mo', 21600], 86400: ['1d', '1y'],
+  60: ['1m', '8d'], 180: ['1m', '8d', 180], 300: ['5m', '1mo'], 900: ['15m', '1mo'], 1800: ['30m', '1mo'],
+  3600: ['60m', '6mo'], 14400: ['60m', '6mo', 14400], 21600: ['60m', '6mo', 21600], 86400: ['1d', '2y'],
 };
 export async function candles(symbol: string, sec: number) {
   const [iv, range, bucket] = MAP[sec] ?? MAP[60];
   const res = await chart(symbol, iv, range, 5000), q = res.indicators.quote[0], ts: number[] = res.timestamp ?? [];
-  let out = ts.map((t, i) => ({ t: t * 1000, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i], v: q.volume[i] ?? 0 }))
+  const out = ts.map((t, i) => ({ t: t * 1000, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i], v: q.volume[i] ?? 0 }))
     .filter(c => [c.o, c.h, c.l, c.c].every(v => typeof v === 'number' && isFinite(v)));
-  if (bucket) {
-    const ms = bucket * 1000, agg: typeof out = [];
-    for (const c of out) {
-      const b = Math.floor(c.t / ms) * ms, last = agg[agg.length - 1];
-      if (last && last.t === b) { last.h = Math.max(last.h, c.h); last.l = Math.min(last.l, c.l); last.c = c.c; last.v += c.v; }
-      else agg.push({ ...c, t: b });
-    }
-    out = agg;
-  }
-  return out;
+  return bucket ? aggregate(out, bucket * 1000) : out;
 }
 
 /** Does this ticker exist? Returns what the add-a-stock box needs, or null. Only stocks and ETFs. */

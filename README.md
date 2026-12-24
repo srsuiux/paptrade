@@ -91,8 +91,9 @@ Under the list, a price panel shows the selected market's last price, change, da
 
 ![Chart settings drawer with indicators](assets/screenshots/chart-settings.jpg)
 
-- **Timeframes:** 1m, 5m, 15m, 1h, 6h and 1D, with candles, hollow candles, bars, line, area and Heikin Ashi.
+- **Timeframes:** 1m, 3m, 5m, 15m, 30m, 1h, 4h, 6h and 1D, with candles, hollow candles, bars, line, area and Heikin Ashi.
 - **Indicators:** EMA, moving average (SMA or EMA), VWAP, Bollinger Bands, RSI, MACD, Stochastic, Supertrend, volume profile, EMA cross marks, auto support and resistance, and prior day high, low and close.
+- **History:** at least a week is loaded on every timeframe. Scroll left on crypto to load older candles. The **1D, 3D, 1W and 1M** buttons fit that much time on screen.
 - **Scales:** auto, logarithmic and percent.
 - **Chart settings** opens as a drawer from the right. It also holds the model, signal and technicals sections, the list of drawings and alerts, PNG and CSV export.
 - **No grid lines:** the chart is kept clean. Light, dark and system themes are available.
@@ -227,7 +228,7 @@ lib/          market data, indicators, models, alerts, notes and storage
 
 ## Your data
 
-Everything is stored in your own browser (`localStorage`), and nothing is sent to a server except the requests for prices and news. That covers your balance and trades, drawings, alerts, notes, layout and settings. Clearing your browser data removes them.
+Everything is stored in your own browser (`localStorage`), and nothing is sent to a server except the requests for prices and news. That covers your balance and trades, drawings, alerts, notes, layout and settings. Past prices are also kept, in a separate database that is not part of your backup. Clearing your browser data removes them.
 
 ## Contributing
 

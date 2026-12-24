@@ -23,6 +23,8 @@ import TopBar from './TopBar';
 import { watch } from '@/lib/watch';
 import { CHART_TYPES, DEFAULT_SETTINGS, PRESETS, loadSettings, saveSettings, type ChartSettings } from '@/lib/settings';
 import { TFS } from '@/lib/config';
+
+const RANGES: [string, number][] = [['1D', 1], ['3D', 3], ['1W', 7], ['1M', 30]];
 import { DrawStore } from '@/lib/drawStore';
 import { autoLevels, liqPrice } from '@/lib/engine';
 import { fmt } from '@/lib/format';
@@ -143,6 +145,9 @@ export default function Trader({ user }: { user: string }) {
             <section id="left">
               <div id="toolbar">
                 {layout === 'single' && <select className="tbsel" value={feed.tf.k} title="Timeframe" aria-label="Timeframe" onChange={e => { const t = TFS.find(v => v.k === e.target.value); if (t) feed.setTf(t); }}>{TFS.map(t => <option key={t.k} value={t.k}>{t.k}</option>)}</select>}
+                <div className="seg" role="group" aria-label="Time range">
+                  {RANGES.map(([k, days]) => <button key={k} title={`Show the last ${k}`} onClick={() => chart.current?.range(days)}>{k}</button>)}
+                </div>
                 <div className="sep" />
                 <select className="tbsel" value={st.type} onChange={e => setSettings({ type: e.target.value as ChartSettings['type'] })} title="Chart type">{CHART_TYPES.map(t => <option key={t.k} value={t.k}>{t.label}</option>)}</select>
                 <select className="tbsel" value="" title="Price scale options" aria-label="Price scale" onChange={e => { const k = e.target.value as 'log' | 'autoScale' | 'pct'; if (k) setSettings({ [k]: !st[k] }); e.target.blur(); }}>
