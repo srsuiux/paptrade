@@ -10,10 +10,9 @@ import type { DrawStore } from '@/lib/drawStore';
 import { usePersisted } from '@/lib/persist';
 import BalanceMenu from './BalanceMenu';
 import AddCoinModal from './AddCoinModal';
-import { customQuotes, onCustomChange, removeCoin } from '@/lib/customCoins';
+import { onCustomChange, removeCoin } from '@/lib/customCoins';
+import { fetchQuotes, quoteKey as ysym, type Quote as Q } from '@/lib/quotes';
 
-type Q = { price: number; prev: number };
-const ysym = (f: (typeof FUT_SYMS)[number]) => f.yahoo ?? f.coinbase;   // crypto rows borrow Yahoo's BTC-USD style names for the list
 
 /** TradingView-style symbol list on the right of the chart, grouped by market. */
 export default function Watchlist({ feed, acct, store, draw, onAdd, onSymbol, children }: { children?: ReactNode; feed: MarketFeed; acct: Account; store: AccountStore; draw: DrawStore; onAdd: () => void; onSymbol: (s: string) => void }) {
@@ -27,8 +26,7 @@ export default function Watchlist({ feed, acct, store, draw, onAdd, onSymbol, ch
     let alive = true;
     const load = async () => {
       try {
-        const r = await fetch('/api/quotes?symbols=' + encodeURIComponent(FUT_SYMS.filter(f => !f.custom || f.yahoo).map(ysym).join(',')));
-        const d = { ...(await r.json()), ...(await customQuotes()) }; if (!alive) return; setQuotes(d);
+        const d = await fetchQuotes(); if (!alive) return; setQuotes(d);
         // alerts on markets that are not open on the chart are checked from these prices
         for (const f of FUT_SYMS) { const y = d[ysym(f)]; if (y && f.sym !== feed.fs.sym && draw.alerts.some(a => a.sym === f.sym)) draw.checkAlerts(f.sym, y.price); }
       } catch { /* keep the last numbers */ }
