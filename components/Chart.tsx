@@ -20,7 +20,7 @@ const ALT_TOOLS: Record<string, DrawType> = { KeyT: 'trend', KeyH: 'hline', KeyV
 
 export interface ChartHandle { focus(id: number): void; center(): void; reset(): void; range(days: number): void; flash(good: boolean): void; snapshot(): void; exportCsv(): void }
 interface Props {
-  feed: MarketFeed; store: AccountStore; draw: DrawStore; positions: Position[]; history: Closed[];
+  feed: MarketFeed; store: Pick<AccountStore, 'toast' | 'note' | 'setLevel' | 'close'>; draw: DrawStore; positions: Position[]; history: Closed[];
   settings: ChartSettings; setSettings: (p: Partial<ChartSettings>) => void; leverage: number; setLev: (n: number) => void; margin: string; setMargin: (s: string) => void;
   onInstant: (side: Side) => void; resetKey: string; theme: Theme; children?: ReactNode;
   compact?: boolean;   // a cell of the 2x2 grid: no quick Long/Short bar

@@ -22,6 +22,9 @@ export class DrawStore {
   private nextId = 1;
   private prev: Record<string, number> = {};
   private loaded = false;
+  private saved: boolean;
+  /** saved = false keeps everything in memory, for bar replay. */
+  constructor(saved = true) { this.saved = saved; }
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   getVersion = () => this.version;
@@ -48,6 +51,7 @@ export class DrawStore {
     window.addEventListener('storage', on); return () => window.removeEventListener('storage', on);
   }
   private persist() {
+    if (!this.saved) return;
     try { kvSet(KEY, JSON.stringify({ drawings: this.drawings, alerts: this.alerts, style: this.style, nextId: this.nextId })); } catch { /* ignore */ }
   }
   /** Call BEFORE a user edit so it can be undone. */

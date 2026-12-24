@@ -1223,3 +1223,18 @@ a.srow.sbtn{text-decoration:none;color:inherit}
 .af-result .af-out{margin:0;flex:1;min-width:200px}
 .af-out.muted{color:var(--muted)}
 @media (prefers-reduced-motion:reduce){.af-livedot,.af-chartbox.done .pnl{animation:none}}
+
+/* bar replay */
+.replay{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.replaybar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--panel);font-size:12px;color:var(--muted)}
+.replaybar b{color:var(--text)}
+.replaybar b.up{color:var(--up)}.replaybar b.dn{color:var(--dn)}
+.replaybar button{border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--text);padding:4px 10px;white-space:nowrap}
+.replaybar button.l,.replaybar button.s{border:0;color:#fff;font-weight:700;padding:5px 16px}
+.replaybar button.l{background:var(--up)}.replaybar button.s{background:var(--dn)}
+.replaybar button:disabled{opacity:.5}
+.replaybar label{display:flex;align-items:center;gap:4px;margin:0;color:var(--muted);font-size:12px}
+.replaybar input,.replaybar select{width:auto;padding:3px 6px;font-size:12px}
+.replaybar select{padding-right:24px}
+#app.replaying #watchlist{display:none}   /* live prices and real practice orders */
+.replaybar input[type=number]{width:56px}

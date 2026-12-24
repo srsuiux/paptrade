@@ -138,7 +138,7 @@ export class MarketFeed {
   private provider: Provider | null = null;
   private retry: ReturnType<typeof setTimeout> | undefined;
   private demoTimer: ReturnType<typeof setInterval> | undefined;
-  private tickers = new Set<() => void>();   // fires every tick (chart)
+  protected tickers = new Set<() => void>();   // fires every tick (chart)
   private watchers = new Set<() => void>();  // throttled, for React
   private pending = false;
   private series = '';          // cache key of the candles on the chart; '' when they are not real
@@ -150,7 +150,7 @@ export class MarketFeed {
   onTickEvent = (fn: () => void) => { this.tickers.add(fn); return () => { this.tickers.delete(fn); }; };
   subscribe = (fn: () => void) => { this.watchers.add(fn); return () => { this.watchers.delete(fn); }; };
   getVersion = () => this.version;
-  private bump(now = false) {
+  protected bump(now = false) {
     const fire = () => { this.pending = false; this.version++; this.watchers.forEach(w => w()); };
     if (now) { fire(); return; }
     if (!this.pending) { this.pending = true; setTimeout(fire, 250); }
