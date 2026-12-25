@@ -37,7 +37,7 @@ import { DrawStore } from '@/lib/drawStore';
 import { autoLevels, liqPrice } from '@/lib/engine';
 import { fmt } from '@/lib/format';
 import { ServicesCtx, useAccount, useDraw, useFeed, useSpot, type Services } from '@/lib/hooks';
-import { MarketFeed } from '@/lib/market';
+import { MarketFeed, PriceWatch } from '@/lib/market';
 import { SpotPrices } from '@/lib/spot';
 import { AccountStore } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
@@ -86,6 +86,7 @@ export default function Trader({ user }: { user: string }) {
     store.onClosed = net => chart.current?.flash(net > 0);
     feed.onPrice = (s, p) => { store.onPrice(s, p); draw.checkAlerts(s, p); };
     feed.onMode = m => store.load(m);
+    feed.keepReal = () => !store.simulated && store.getSnapshot().positions.length > 0;   // simulated prices bring their own account, which would hide these trades
     draw.onAlert = (a, price) => {
       const dec = feed.fs.dec;
       show(`🔔 ${a.sym} crossed ${fmt(a.price, dec)}`, 'good'); playAlert();
@@ -105,10 +106,9 @@ export default function Trader({ user }: { user: string }) {
     }
     const begin = (asked: FutSym | undefined) => {
       if (gone) return;
-      // an open trade keeps its market: only one can be traded at a time
-      const held = store.getSnapshot().positions[0]?.sym;
-      if (held && asked && asked.sym !== held) show(`Close your ${held} trade first to open ${asked.sym}`, 'bad');
-      feed.fs = held ? futOf(held) : asked ?? feed.fs;
+      // the asked-for market; otherwise the newest open trade's
+      const held = store.getSnapshot().positions.at(-1)?.sym;
+      feed.fs = asked ?? (held ? futOf(held) : feed.fs);
       feed.start(); setRouted(true);
     };
     const known = want.sym ? marketOf(want.sym) : undefined;
@@ -126,6 +126,16 @@ export default function Trader({ user }: { user: string }) {
     spot.start();
     return () => { gone = true; offView(); feed.stop(); spot.stop(); offStore(); offDraw(); };
   }, [store, feed, spot, draw]);
+
+  // open trades on other markets keep live prices, so their stops, targets and liquidations still fire
+  const [others] = useState(() => new PriceWatch());
+  const away = store.simulated ? '' : [...new Set(acct.positions.map(p => p.sym))].filter(s => s !== feed.fs.sym).sort().join(',');
+  useEffect(() => {
+    others.onPrice = (s, p) => { if (!store.simulated) store.onPrice(s, p); };
+    others.onLost = s => { delete store.last[s]; };
+    others.sync(away ? away.split(',') : []);
+  }, [others, store, away]);
+  useEffect(() => () => others.stop(), [others]);
 
   useEffect(() => watch.resume(), []);   // a running indicator watch carries on across reloads
   const price = feed.mkt.price;
@@ -159,11 +169,17 @@ export default function Trader({ user }: { user: string }) {
     const id = store.open({ sym, side, price: px, lev: L, margin: M, tp: r(tp), sl: r(sl) });
     if (id != null) { setView('futures'); if (!explicit || explicit.tp != null) chart.current?.focus(id); }   // an instant trade leaves the view alone
   }
-  function changeSymbol(s: string) {
-    if (s === feed.fs.sym) return;
-    const other = store.getSnapshot().positions.find(p => p.sym !== s);
-    if (other) return store.toast(`Close your ${other.sym} trade first. One symbol at a time.`, 'bad');
-    feed.setSymbol(s);
+  function changeSymbol(s: string) { feed.setSymbol(s); }
+  /** Show a trade on the chart, opening its market first when another one is on screen. */
+  function focusTrade(id: number) {
+    const p = store.getSnapshot().positions.find(x => x.id === id); if (!p) return;
+    if (p.sym === feed.fs.sym) return chart.current?.focus(id);
+    if (replay) setReplay(null);
+    feed.setSymbol(p.sym);
+    const off = feed.subscribe(() => {
+      if (feed.fs.sym !== p.sym) return off();
+      if (feed.mode === 'live' && feed.candles.length) { off(); setTimeout(() => chart.current?.focus(id), 0); }
+    });
   }
   function toggleFull() {
     const on = !full; setFull(on);
@@ -257,14 +273,14 @@ export default function Trader({ user }: { user: string }) {
                 </Chart>
                 )}
               </div>
-              <PositionsPanel store={store} feed={feed} acct={acct} onFocus={id => chart.current?.focus(id)} />
+              <PositionsPanel store={store} feed={feed} acct={acct} onFocus={focusTrade} />
             </section>
             <Watchlist feed={feed} acct={acct} store={store} draw={draw} onSymbol={changeSymbol}>
               <OrderPanel feed={feed} acct={acct} lev={lev} setLev={setLev} margin={margin} setMargin={setMargin}
               tpsl={tpsl} setTpsl={setTpsl} onOpen={open} />
             </Watchlist>
             <div className="scrim scrimR" onClick={() => setSettings({ panel: false })} aria-hidden="true" />
-            <Analyst hidden={!!replay || full} acct={acct} store={store} sym={feed.fs.sym} tf={feed.tf.k} price={feed.mkt.price} blocked={feed.mode !== 'live'} onOpenChart={s => feed.setSymbol(s)} />
+            <Analyst hidden={!!replay || full} acct={acct} store={store} sym={feed.fs.sym} tf={feed.tf.k} price={feed.mkt.price} blocked={feed.mode !== 'live'} />
             <ControlsPanel settings={st} setSettings={setSettings} draw={draw} sym={feed.fs.sym} dec={feed.fs.dec} feed={feed} onSnapshot={() => chart.current?.snapshot()} onCsv={() => chart.current?.exportCsv()} />
           </main>
         ) : null}

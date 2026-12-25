@@ -14,7 +14,7 @@ export interface FutSym {
 export type Category = 'Crypto' | 'Futures' | 'Metals' | 'Energy' | 'Forex' | 'Stocks';
 export const CATEGORIES: Category[] = ['Crypto', 'Futures', 'Metals', 'Energy', 'Forex', 'Stocks'];
 
-// Markets on the watchlist. Only ONE is active (chart + trading) at a time.
+// Markets on the watchlist. One is on the chart at a time; trades can be open on any number of them.
 export const FUT_SYMS: FutSym[] = [
   { sym: 'BTC',  name: 'Bitcoin',  dec: 2, qtyDec: 5, deribit: 'BTC-PERPETUAL',      linear: false, coinbase: 'BTC-USD',  demoBase: 100000, color: '#f7931a', cat: 'Crypto' },
   { sym: 'ETH',  name: 'Ethereum', dec: 2, qtyDec: 4, deribit: 'ETH-PERPETUAL',      linear: false, coinbase: 'ETH-USD',  demoBase: 3600,   color: '#8e9bff', cat: 'Crypto' },

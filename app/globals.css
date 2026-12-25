@@ -1420,3 +1420,7 @@ a.srow.sbtn{text-decoration:none;color:inherit}
 .headbal .balgold{white-space:nowrap}
 .headbal+.questlink{margin-left:0}
 .headbal .bal.below .balpop{position:fixed;top:52px;right:16px}
+
+/* a trade's market in the positions table opens its chart */
+.poslink{background:transparent;border:0;padding:0;color:var(--text);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.anopen{flex:none;display:flex;flex-direction:column;gap:6px;max-height:140px;overflow:auto}

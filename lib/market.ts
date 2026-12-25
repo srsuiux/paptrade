@@ -99,6 +99,44 @@ const yahoo = (fs: FutSym): Provider => {
   };
 };
 
+/** Where a market's prices come from, best first. */
+const providersFor = (fs: FutSym) => (fs.yahoo ? [yahoo(fs)] : fs.deribit ? [deribit(fs), coinbase(fs)] : [coinbase(fs)]);
+
+/** Live prices, without candles, for markets with an open trade that are not on the chart: their stops, targets and
+ *  liquidations must fire too. Uses the same sources as the chart, and never simulated prices. */
+export class PriceWatch {
+  onPrice: (sym: string, price: number) => void = () => {};
+  onLost: (sym: string) => void = () => {};       // no source can be reached: the last price can no longer be trusted
+  private live = new Map<string, () => void>();   // symbol → stop
+
+  /** Watch exactly these markets. */
+  sync(syms: string[]) {
+    for (const [sym, stop] of [...this.live]) if (!syms.includes(sym)) { this.live.delete(sym); stop(); }
+    for (const sym of syms) {
+      const fs = FUT_SYMS.find(f => f.sym === sym);   // not futOf: an unknown market must never get another one's price
+      if (fs && !this.live.has(sym)) this.live.set(sym, this.run(fs));
+    }
+  }
+  stop() { this.sync([]); }
+
+  private run(fs: FutSym): () => void {
+    let gone = false, now: Provider | null = null, timer: ReturnType<typeof setTimeout> | undefined;
+    const connect = async () => {
+      for (const p of providersFor(fs)) {
+        now = p;
+        try {
+          await p.open(t => { if (!gone && now === p && t.price > 0 && isFinite(t.price)) this.onPrice(fs.sym, t.price); }, () => { if (!gone) timer = setTimeout(connect, 2000); });
+          if (gone) p.close();
+          return;
+        } catch { p.close(); if (gone) return; }
+      }
+      this.onLost(fs.sym); timer = setTimeout(connect, 5000);
+    };
+    connect();
+    return () => { gone = true; clearTimeout(timer); now?.close(); };
+  }
+}
+
 const WEEK = 7 * 86400;
 /** How many candles to have loaded: at least a week, and enough for the long averages. */
 const wanted = (t: Tf) => Math.max(1500, Math.ceil(WEEK / t.sec));
@@ -133,6 +171,7 @@ export class MarketFeed {
   loadingHist = false;
   onPrice: (sym: string, price: number) => void = () => {};
   onMode: (mode: Mode) => void = () => {};
+  keepReal: () => boolean = () => false;   // true: keep trying instead of switching to simulated prices
 
   private gen = 0; private everLive = false;
   private provider: Provider | null = null;
@@ -163,7 +202,7 @@ export class MarketFeed {
     const fs = this.fs, tf = this.tf;
     this.save(); this.series = ''; this.hgen++; this.filling = null; this.loadingHist = false;
     this.mode = 'connecting'; this.daily = []; this.candles = []; this.mkt = emptyMkt(); this.bump(true); this.tickers.forEach(t => t());
-    for (const p of fs.yahoo ? [yahoo(fs)] : fs.deribit ? [deribit(fs), coinbase(fs)] : [coinbase(fs)]) {
+    for (const p of providersFor(fs)) {
       try {
         this.setStatus('', `Connecting to ${p.name}…`);
         const h = await withTimeout(p.history(tf), 7000);
@@ -178,7 +217,7 @@ export class MarketFeed {
       } catch { p.close(); if (g !== this.gen) return; }
     }
     if (g !== this.gen) return;
-    if (this.everLive) { this.setStatus('warn', 'Connection lost · retrying…'); this.retry = setTimeout(() => this.start(), 5000); return; }
+    if (this.everLive || this.keepReal()) { this.setStatus('warn', 'Connection lost · retrying…'); this.retry = setTimeout(() => this.start(), 5000); return; }
     this.goDemo();
   }
 
