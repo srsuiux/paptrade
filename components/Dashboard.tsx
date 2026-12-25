@@ -9,7 +9,7 @@ import { upnl } from '@/lib/engine';
 import { fmt, sgn, usd } from '@/lib/format';
 import { useAccount, useDraw } from '@/lib/hooks';
 import { signOutLocal } from '@/lib/localdb';
-import { MarketFeed } from '@/lib/market';
+import { PriceWatch } from '@/lib/market';
 import { assetUrl } from '@/lib/popout';
 import { fetchQuotes, quoteKey, type Quote } from '@/lib/quotes';
 import { endSession } from '@/lib/session';
@@ -51,8 +51,8 @@ function Movers({ title, rows, max }: { title: string; rows: Row[]; max: number 
 /** Every market's price on one screen. Each row opens that asset's chart at its own address. */
 export default function Dashboard({ user }: { user: string }) {
   const router = useRouter();
-  const [svc] = useState(() => ({ store: new AccountStore(), draw: new DrawStore(), feed: new MarketFeed() }));
-  const { store, draw, feed } = svc;
+  const [svc] = useState(() => ({ store: new AccountStore(), draw: new DrawStore(), others: new PriceWatch() }));
+  const { store, draw, others } = svc;
   const acct = useAccount(store);
   useDraw(draw); useTheme();
   const [quotes, setQuotes] = useState<Record<string, Quote>>({});
@@ -83,14 +83,18 @@ export default function Dashboard({ user }: { user: string }) {
   }, [store, draw]);
   useEffect(() => watch.resume(), []);   // a running indicator watch carries on here too
 
-  // an open trade is watched from here too, so its stop, target and liquidation still fire
-  const held = acct.positions[0]?.sym;
+  // every open trade is watched from here too, so its stop, target and liquidation still fire
+  const held = [...new Set(acct.positions.map(p => p.sym))].sort().join(',');
+  const [, tick] = useState(0);
   useEffect(() => {
+    others.onPrice = (s, p) => store.onPrice(s, p);
+    others.onLost = s => { delete store.last[s]; };
+    others.sync(ver && held ? held.split(',') : []);   // after added coins are restored
     if (!held) return;
-    feed.onPrice = (s, p) => { if (feed.mode === 'live') { store.onPrice(s, p); draw.checkAlerts(s, p); } };   // never on simulated prices
-    feed.fs = futOf(held); feed.start();
-    return () => feed.stop();
-  }, [held, feed, store, draw]);
+    const t = setInterval(() => tick(n => n + 1), 1000);   // show the moving P&L
+    return () => clearInterval(t);
+  }, [ver, held, others, store]);
+  useEffect(() => () => others.stop(), [others]);
 
   useEffect(() => {
     if (!ver) return;
@@ -99,12 +103,12 @@ export default function Dashboard({ user }: { user: string }) {
       try {
         const d = await fetchQuotes(); if (!alive) return;
         setQuotes(d); setFailed(!Object.keys(d).length);
-        for (const f of FUT_SYMS) { const q = d[quoteKey(f)]; if (q && f.sym !== held) draw.checkAlerts(f.sym, q.price); }
+        for (const f of FUT_SYMS) { const q = d[quoteKey(f)]; if (q) draw.checkAlerts(f.sym, q.price); }
       } catch { if (alive) setFailed(true); }   // keep the last numbers
     };
     load(); const t = setInterval(load, 10000);
     return () => { alive = false; clearInterval(t); };
-  }, [ver, held, draw]);
+  }, [ver, draw]);
 
   const all: Row[] = FUT_SYMS.map(f => {
     const d = quotes[quoteKey(f)], abs = d?.prev ? d.price - d.prev : null;
@@ -116,7 +120,7 @@ export default function Dashboard({ user }: { user: string }) {
   const ups = moved.filter(r => r.pct! >= 0).length, downs = moved.length - ups;
 
   const openRows = acct.positions.map(p => {
-    const f = futOf(p.sym), now = (p.sym === feed.fs.sym && feed.mode === 'live' ? feed.mkt.price : null) ?? quotes[quoteKey(f)]?.price ?? null;
+    const f = futOf(p.sym), now = store.last[p.sym] ?? quotes[quoteKey(f)]?.price ?? null;
     return { p, f, now, pnl: now == null ? null : upnl(p, now) };
   });
   const openPnl = openRows.every(r => r.pnl != null) ? openRows.reduce((s, r) => s + r.pnl!, 0) : null;

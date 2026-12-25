@@ -4,7 +4,7 @@ import { DISCLAIMER, checklist, fundamentals, latestPrice, parseAsk, previewOf, 
 import { SYSTEM, buildContext, snapshot, type Snapshot } from '@/lib/aiContext';
 import { explain, loadAi, providerOf, streamReply, type AiConfig, type Turn } from '@/lib/llm';
 import { AI_CHANGED, openSettings } from './AiSettings';
-import { FUT_SYMS } from '@/lib/config';
+import { FUT_SYMS, futOf } from '@/lib/config';
 import { dropChat, loadChats, saveChat, type Chat } from '@/lib/chatHistory';
 import Markdown from './Markdown';
 import TradePreview from './TradePreview';
@@ -28,7 +28,6 @@ interface Props {
   sym: string; tf: string;          // the market and timeframe on the chart
   price?: number | null;            // its live price
   blocked?: boolean;                // no live prices: do not fill orders
-  onOpenChart: (sym: string) => void;
 }
 
 /** The trade analyst: half of the chart screen, about the market on that chart only. */
@@ -49,7 +48,7 @@ export default function Analyst({ hidden, ...props }: Props & { hidden?: boolean
   );
 }
 
-function Panel({ acct, store, sym, tf, price, blocked, onOpenChart, ai, onClose }: Props & { ai: AiConfig | null; onClose: () => void }) {
+function Panel({ acct, store, sym, tf, price, blocked, ai, onClose }: Props & { ai: AiConfig | null; onClose: () => void }) {
   const [pick, setPick] = useState('');        // '' is automatic, 's' the market, 'o:<id>' the open trade, 'c:<id>' a closed one
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState('');
@@ -82,11 +81,11 @@ function Panel({ acct, store, sym, tf, price, blocked, onOpenChart, ai, onClose 
   }, [msgs, busy, sym]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [msgs, busy]);
 
-  const held = acct.positions[0];
-  const here = held?.sym === sym ? held : undefined;
+  const mine = acct.positions.filter(p => p.sym === sym).reverse();   // open trades on this market, newest first
+  const here = mine.find(p => `o:${p.id}` === pick) ?? mine[0];         // the one being talked about
   const recent = acct.history.filter(t => t.sym === sym).sort((a, b) => b.ts - a.ts).slice(0, 15);
   // until something is chosen: the open trade on this market, otherwise the market itself
-  const known = pick === 's' || (pick.startsWith('o:') && `o:${here?.id}` === pick) || recent.some(t => `c:${t.id}` === pick);
+  const known = pick === 's' || mine.some(p => `o:${p.id}` === pick) || recent.some(t => `c:${t.id}` === pick);
   const chosen = known ? pick : here ? `o:${here.id}` : 's';
   const useTf = tf;
 
@@ -98,12 +97,12 @@ function Panel({ acct, store, sym, tf, price, blocked, onOpenChart, ai, onClose 
   // the Long / Short pictures follow the chart's timeframe
   const lookKey = `${sym}|${useTf}`;
   useEffect(() => {
-    if (held || !showLook) return;
+    if (!showLook) return;
     let alive = true;
     const load = () => readMarket(sym, useTf).then(read => { if (alive) setLook({ key: `${sym}|${useTf}`, read }); }).catch(() => {});
     load(); const t = setInterval(load, 30000);
     return () => { alive = false; clearInterval(t); };
-  }, [held, showLook, sym, useTf]);
+  }, [showLook, sym, useTf]);
   // the box grows with what is typed
   useEffect(() => { const el = input.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`; } }, [text]);
 
@@ -115,7 +114,6 @@ function Panel({ acct, store, sym, tf, price, blocked, onOpenChart, ai, onClose 
     try {
       if (blocked) throw new Error('There are no live prices right now, so I will not fill an order.');
       const [r, px] = await Promise.all([readMarket(sym, useTf), fill()]);
-      if (store.getSnapshot().positions.length) throw new Error('You already have an open trade. Close it first.');
       const { sl, tp } = tradeLevels(r, side, px, lev), amount = parseFloat(margin || suggested);
       // keep the reason if the account refuses the order
       const toast = store.toast; let why = '';
@@ -169,7 +167,7 @@ function Panel({ acct, store, sym, tf, price, blocked, onOpenChart, ai, onClose 
     if (!ai?.key || !ai.model) { setText(question); openSettings(); return; }
     lock.current = true; setBusy(true); setText('');
     const [kind, key] = target.split(':');
-    const pos = kind === 'o' ? here : undefined;
+    const pos = kind === 'o' ? acct.positions.find(p => String(p.id) === key) : undefined;
     const done = kind === 'c' ? acct.history.find(t => String(t.id) === key) : undefined;
     const past = history();
     // the last time this same thing was analysed, in this chat or an earlier one on this market
@@ -206,7 +204,7 @@ function Panel({ acct, store, sym, tf, price, blocked, onOpenChart, ai, onClose 
     const words = parseAsk(q, FUT_SYMS);
     if (/^close( my| the)?( trade| position)?$/i.test(q)) {
       setText(''); setHistory(false);
-      if (here) shut(here.id); else if (held) elsewhere(held.sym); else say({ text: 'There is no open trade to close.' });
+      if (here) shut(here.id); else say({ text: `There is no open trade on ${sym} to close.` });
       return;
     }
     const cmd = /^(?:go )?(long|short)(?: \S+)?$/i.exec(q);
@@ -219,7 +217,6 @@ function Panel({ acct, store, sym, tf, price, blocked, onOpenChart, ai, onClose 
     ask(q, target, words.tf ?? useTf, words.topic);
   };
 
-  const openPrice = here && price != null ? price : null;
   const starters = [here ? 'Analyse my trade' : 'What is the trend here?', 'Where would a stop go?', 'What is position size?', `What is moving ${sym}?`];
   // a reply still on its way belongs to the chat that asked, so chats cannot be switched while working
   const newChat = () => { if (busy) return; show(undefined); input.current?.focus(); };
@@ -246,7 +243,7 @@ function Panel({ acct, store, sym, tf, price, blocked, onOpenChart, ai, onClose 
       </header>
       {(here || recent.length > 0) && <select value={chosen} onChange={e => setPick(e.target.value)} aria-label="What to analyse">
         <option value="s">{sym} chart</option>
-        {here && <option value={`o:${here.id}`}>My open {here.side} {here.lev}x</option>}
+        {mine.map(p => <option key={p.id} value={`o:${p.id}`}>My open {p.side} {p.lev}x from {fmt(p.entry, futOf(sym).dec)}</option>)}
         {recent.length > 0 && <optgroup label={`Closed ${sym} trades`}>{recent.map(t => <option key={t.id} value={`c:${t.id}`}>{t.side} {sgn(t.net)}</option>)}</optgroup>}
       </select>}
       {history_ ? <nav className="anlog" aria-label="Chat history">
@@ -278,18 +275,13 @@ function Panel({ acct, store, sym, tf, price, blocked, onOpenChart, ai, onClose 
             <div ref={end} />
           </div>
       )}
-      {here ? (
-        <div className="antrade">
-          <span className="grow"><b>{here.sym} {here.side.toUpperCase()} {here.lev}x</b>{openPrice != null && <b className={upnl(here, openPrice) >= 0 ? 'up' : 'dn'}> {sgn(upnl(here, openPrice))}</b>}</span>
-          <button disabled={busy} onClick={() => { setPick(`o:${here.id}`); ask('Analyse my trade.', `o:${here.id}`); }}>Analyse</button>
-          <button disabled={busy} onClick={() => shut(here.id)}>Close</button>
+      {mine.length > 0 && <div className="anopen">{mine.map(p => (
+        <div key={p.id} className="antrade">
+          <span className="grow"><b>{p.sym} {p.side.toUpperCase()} {p.lev}x</b>{price != null && <b className={upnl(p, price) >= 0 ? 'up' : 'dn'}> {sgn(upnl(p, price))}</b>}</span>
+          <button disabled={busy} onClick={() => { setPick(`o:${p.id}`); ask('Analyse my trade.', `o:${p.id}`); }}>Analyse</button>
+          <button disabled={busy} onClick={() => shut(p.id)}>Close</button>
         </div>
-      ) : held ? (
-        <div className="antrade">
-          <span className="grow">Your open trade is on {held.sym}.</span>
-          <button onClick={() => onOpenChart(held.sym)}>Open {held.sym} chart</button>
-        </div>
-      ) : (
+      ))}</div>}
         <div className="antrade">
           <label>$<input value={margin} placeholder={suggested} inputMode="decimal" aria-label="Margin in dollars" onChange={e => setMargin(e.target.value)} /></label>
           <label><select value={lev} aria-label="Leverage" onChange={e => setLev(+e.target.value)}>{[1, 2, 5, 10, 25].map(v => <option key={v} value={v}>{v}x</option>)}</select></label>
@@ -301,7 +293,6 @@ function Panel({ acct, store, sym, tf, price, blocked, onOpenChart, ai, onClose 
             ? <div className="anpvs">{(['long', 'short'] as const).map(s => <TradePreview key={s} p={previewOf(look.read, s, lev)} />)}</div>
             : <small className="anhint">Loading the preview…</small>)}
         </div>
-      )}
           <div className="anchips">{CHIPS.map(([label, topic]) => <button key={topic} disabled={busy} onClick={() => ask(ASK[topic] ?? label, chosen, useTf, topic)}>{label}</button>)}</div>
           <form className="ancompose" onSubmit={e => { e.preventDefault(); submit(); }}>
             <textarea ref={input} rows={1} value={text} onChange={e => setText(e.target.value)} placeholder={`Ask about ${sym}`} aria-label="Your question"

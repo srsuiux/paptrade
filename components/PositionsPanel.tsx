@@ -58,12 +58,12 @@ export default function PositionsPanel({ store, feed, acct, onFocus }: { store: 
               const f = futOf(p.sym), last = lastOf(p.sym), pnl = last != null ? upnl(p, last) : 0;
               return (
                 <tr key={p.id}>
-                  <td><b>{p.sym}</b></td>
+                  <td><button className="poslink" title={`Open the ${p.sym} chart on this trade`} onClick={() => onFocus(p.id)}>{p.sym}</button></td>
                   <td className={p.side}><b>{p.side.toUpperCase()} {p.lev}x</b></td>
                   <td>{p.size.toFixed(f.qtyDec)}</td><td>{fmt(p.entry, f.dec)}</td><td>{last != null ? fmt(last, f.dec) : '—'}</td>
                   <td className="dn">{fmt(p.liq, f.dec)}</td><td>{p.tp ? fmt(p.tp, f.dec) : '—'} / {p.sl ? fmt(p.sl, f.dec) : '—'}</td>
-                  <td>{usd(p.margin)}</td><td className={pnl >= 0 ? 'up' : 'dn'}>{sgn(pnl)} ({((pnl / p.margin) * 100).toFixed(1)}%)</td>
-                  <td><button className="mini" onClick={() => onFocus(p.id)}>Focus</button> <button className="mini" onClick={() => store.close(p.id, 'Manual')}>Close</button></td>
+                  <td>{usd(p.margin)}</td>{last == null ? <td>—</td> : <td className={pnl >= 0 ? 'up' : 'dn'}>{sgn(pnl)} ({((pnl / p.margin) * 100).toFixed(1)}%)</td>}
+                  <td><button className="mini" onClick={() => onFocus(p.id)}>{p.sym === feed.fs.sym ? 'Focus' : 'Open chart'}</button> <button className="mini" onClick={() => store.close(p.id, 'Manual')}>Close</button></td>
                 </tr>
               );
             })}</tbody>

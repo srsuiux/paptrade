@@ -108,7 +108,7 @@ export default function OrderPanel({ feed, acct, lev, setLev, margin, setMargin,
             <div>Size in {fs.sym}<span>{p ? (notional / p).toFixed(fs.qtyDec) : '—'}</span></div>
             <div>Open fee (0.05%)<span>{usd(notional * FEE, 3)}</span></div>
           </div>
-          <div className="note">Practice only, no real money. Isolated margin, 0.05% taker fee per side. One symbol at a time: close your trade before switching coins.</div>
+          <div className="note">Practice only, no real money. Isolated margin, 0.05% taker fee per side. You can hold trades on several markets at once; each one sets aside its own margin.</div>
         </details>
         <div className="btns"><button id="btnLong" disabled={!canTrade} onClick={() => onOpen('long')}>Long</button><button id="btnShort" disabled={!canTrade} onClick={() => onOpen('short')}>Short</button></div>
       </Group>

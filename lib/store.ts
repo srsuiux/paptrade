@@ -46,11 +46,14 @@ export class AccountStore {
   /** Public: log something that is not a balance change (alerts, notes). */
   note(cat: LogCat, text: string, details?: string, sym?: string) { this.set(this.L(this.state, cat, text, details, sym)); }
 
+  /** Simulated prices are on screen, with their own separate account. */
+  get simulated() { return this.mode === 'demo'; }
+
   /** Load the account that belongs to the data mode (real prices vs simulated prices). */
   load(mode: Mode) {
     const m = mode === 'demo' ? 'demo' : 'live';
     if (this.loaded === m) return;           // same data mode: keep the account that is already in memory
-    this.loaded = m; this.mode = m;
+    this.loaded = m; this.mode = m; this.last = {};   // real and simulated prices never mix
     let a = newAcct();
     try { const s = localStorage.getItem(this.key()); if (s) a = { ...newAcct(), ...JSON.parse(s) }; } catch { /* ignore */ }
     this.state = a; this.listeners.forEach(l => l());
@@ -98,7 +101,8 @@ export class AccountStore {
 
   close(id: number, reason: string, exit?: number) {
     const a = this.state, i = a.positions.findIndex(p => p.id === id); if (i < 0) return;
-    const p = a.positions[i], f = futOf(p.sym), ex = exit ?? this.last[p.sym] ?? p.entry;
+    const p = a.positions[i], f = futOf(p.sym), ex = exit ?? this.last[p.sym];
+    if (ex == null) { this.toast(`Waiting for a ${p.sym} price. The trade is still open.`, 'bad'); return; }
     let gross = (ex - p.entry) * p.size * dirOf(p.side), closeFee = p.size * ex * FEE;
     if (reason === 'Liquidated') { gross = -p.margin; closeFee = 0; }
     gross = Math.max(gross, -p.margin);
