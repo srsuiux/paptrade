@@ -21,7 +21,7 @@ const ALT_TOOLS: Record<string, DrawType> = { KeyT: 'trend', KeyH: 'hline', KeyV
 
 export interface ChartHandle { focus(id: number): void; center(): void; reset(): void; range(days: number): void; view(): ChartView; restore(v: ChartView): void; flash(good: boolean): void; snapshot(): void; exportCsv(): void }
 interface Props {
-  feed: MarketFeed; store: Pick<AccountStore, 'toast' | 'note' | 'setLevel' | 'close'>; draw: DrawStore; positions: Position[]; history: Closed[];
+  feed: MarketFeed; store: Pick<AccountStore, 'toast' | 'note' | 'setLevel' | 'close'> & Partial<Pick<AccountStore, 'closePart' | 'setTpPct'>>; draw: DrawStore; positions: Position[]; history: Closed[];
   settings: ChartSettings; setSettings: (p: Partial<ChartSettings>) => void; leverage: number; setLev: (n: number) => void; margin: string; setMargin: (s: string) => void;
   onInstant: (side: Side) => void; resetKey: string; theme: Theme; children?: ReactNode;
   compact?: boolean;   // a cell of the 2x2 grid: no quick Long/Short bar
@@ -489,7 +489,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         }
         if (line(ye, col, [8, 4], 1.4)) tag(`${p.side === 'long' ? '▲ LONG' : '▼ SHORT'} ${p.lev}x  ${sgn(pnl)}${tp && sl ? '' : '  ⇕ drag for TP / SL'}`, pw - 8, ye, pnl >= 0 ? up : dn);
         if (st.overlay.liq && line(Y(p.liq), dn, [2, 3])) tag('LIQ ' + f(p.liq), 8, Y(p.liq), '#7a2b2a', 'left');
-        if (tp && line(Y(tp), up, [4, 3], 1.2)) { tag(`TP ${f(tp)}  ${sgn(upnl(p, tp))}`, 8, Y(tp), '#1d6b63', 'left'); axisTag(f(tp), Y(tp), '#1d6b63'); }
+        if (tp && line(Y(tp), up, [4, 3], 1.2)) { tag(`TP ${f(tp)}  ${sgn(upnl(p, tp) * (p.tpPct ?? 100) / 100)}${(p.tpPct ?? 100) < 100 ? `  closes ${p.tpPct}%` : ''}`, 8, Y(tp), '#1d6b63', 'left'); axisTag(f(tp), Y(tp), '#1d6b63'); }
         if (sl && line(Y(sl), dn, [4, 3], 1.2)) { tag(`SL ${f(sl)}  ${sgn(upnl(p, sl))}`, 8, Y(sl), '#7a2b2a', 'left'); axisTag(f(sl), Y(sl), '#7a2b2a'); }
       }
 
@@ -853,6 +853,13 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
                 <button className="mini" onClick={() => startFocus(p.id)}>◎ Focus</button>
                 <button className="mini" onClick={() => store.close(p.id, 'Manual')}>Close</button>
               </div>
+              {store.closePart && <div className="part" onClick={e => e.stopPropagation()}>
+                <span>Close now</span>{[25, 50, 75].map(n => <button key={n} className="mini" title={`Close ${n}% at market and keep the rest open`} onClick={() => store.closePart!(p.id, n)}>{n}%</button>)}
+              </div>}
+              {store.setTpPct && p.tp != null && <div className="part" onClick={e => e.stopPropagation()}>
+                <span>At TP close</span>{[25, 50, 75, 100].map(n => <button key={n} className={'mini' + ((p.tpPct ?? 100) === n ? ' on' : '')} aria-pressed={(p.tpPct ?? 100) === n} onClick={() => store.setTpPct!(p.id, n)}>{n}%</button>)}
+              </div>}
+              {p.booked != null && <div className="lb"><span>Already booked</span><b className={p.booked >= 0 ? 'up' : 'dn'}>{sgn(p.booked)}</b></div>}
             </div>
           );
         })}

@@ -103,7 +103,7 @@ export function buildContext(o: { read: Read; acct: Account; position?: Position
   const bars = r.cs.slice(-40).map(c => [new Date(c.t).toISOString().slice(5, 16).replace('T', ' '), ...[c.o, c.h, c.l, c.c].map(v => v.toFixed(r.fs.dec)), Math.round(c.v)].join(','));
   const parts = [
     `Market: ${r.fs.sym} (${r.fs.name}, ${r.fs.cat}). Timeframe ${r.tf.k}. Source: ${r.source}. Latest price ${fmt(r.price, r.fs.dec)}. Now: ${new Date().toISOString()}.`,
-    `Account: balance ${usd(acct.wallet)}. ${acct.positions.length ? acct.positions.map(p => `Open: ${p.sym} ${p.side} ${p.lev}x from ${p.entry}, stop ${p.sl ?? 'none'}, target ${p.tp ?? 'none'}, margin ${usd(p.margin)}`).join('; ') : 'No open trade'}.`,
+    `Account: balance ${usd(acct.wallet)}. ${acct.positions.length ? acct.positions.map(p => `Open: ${p.sym} ${p.side} ${p.lev}x from ${p.entry}, stop ${p.sl ?? 'none'}, target ${p.tp ?? 'none'}${p.tp != null && (p.tpPct ?? 100) < 100 ? ` (closes ${p.tpPct}%)` : ''}${p.booked != null ? `, already booked ${sgn(p.booked)} from closing part of it` : ''}, margin ${usd(p.margin)}`).join('; ') : 'No open trade'}.`,
     previous ? since(r, previous, snapshot(r, previous.target, position)) : '',
     position ? `## Odds for the open trade from here\n${fromHere(r, position)}` : '',
     `## Long against short, right now\n${entryIdea(r, 'long')}\n${entryIdea(r, 'short')}`,
