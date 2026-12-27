@@ -143,7 +143,7 @@ function Panel({ acct, store, sym, tf, price, blocked, ai, onClose }: Props & { 
       const px = await fill();
       store.close(id, 'Manual', px);
       const done = store.getSnapshot().history.find(t => t.id === id);
-      if (done) { say({ text: `Closed ${done.sym} at ${px}: ${sgn(done.net)} after fees.` }); setPick(`c:${id}`); }
+      if (done) { say({ text: `Closed ${done.sym} at ${px}: ${sgn(done.net)} after fees.${done.total != null ? ` With the parts booked earlier, the whole trade made ${sgn(done.total)}.` : ''}` }); setPick(`c:${id}`); }
     } catch { say({ text: 'I could not get a live price, so the trade is still open.' }); }
     lock.current = false; setBusy(false);
   };

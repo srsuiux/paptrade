@@ -85,6 +85,7 @@ Under the list, a price panel shows the selected market's last price, change, da
 - **Quick trades:** four ready-made templates (Scalp, Standard, Swing, Runner) with a set stop distance and reward-to-risk ratio.
 - **Market order:** pick leverage (2x to 50x), margin in dollars, and a take profit and stop loss as an automatic ratio, manual prices or none.
 - **Drag to manage:** drag the take profit and stop loss lines on the chart. The liquidation price is shown for each trade.
+- **Book part of a trade:** close 25%, 50% or 75% at market and let the rest run, or set the take profit to close only part of the trade. The rest keeps its entry, stop and liquidation price. A trade counts once in your win rate, when its last part closes. After a partial take profit the rest has no target until you set one.
 - **Tracking:** the Positions tab shows open trades, History shows closed ones, and Log records every action (trades, level changes, money moves, alerts).
 
 ## Charts

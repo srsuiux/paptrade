@@ -1424,3 +1424,8 @@ a.srow.sbtn{text-decoration:none;color:inherit}
 /* a trade's market in the positions table opens its chart */
 .poslink{background:transparent;border:0;padding:0;color:var(--text);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .anopen{flex:none;display:flex;flex-direction:column;gap:6px;max-height:140px;overflow:auto}
+
+/* closing part of a trade, on the trade card */
+.pcard .part{display:flex;align-items:center;gap:4px;margin-top:6px;font-size:10.5px;color:var(--muted)}
+.pcard .part span{width:62px;flex:none}.pcard .part .mini{flex:1;padding:2px 4px}
+.pcard .part .mini.on{border-color:var(--text);color:var(--text)}

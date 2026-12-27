@@ -5,11 +5,15 @@ export interface Candle { t: number; o: number; h: number; l: number; c: number;
 export interface Position {
   id: number; sym: string; side: Side; lev: number; entry: number; size: number; margin: number;
   liq: number; tp: number | null; sl: number | null; fee: number; ts: number;
+  tpPct?: number;    // share of the trade the take profit closes; missing means all of it
+  booked?: number;   // net result already banked by partial closes
 }
 
 export interface Closed {
   id: number; sym: string; side: Side; lev: number; size: number; entry: number; exit: number;
   net: number; reason: string; ts: number; openTs?: number;
+  of?: number;      // a partial close: the trade it was taken from
+  total?: number;   // the last part of a trade closed in parts: the net result of the whole trade
 }
 
 export interface Holding { qty: number; cost: number } // cost = total USD paid (incl. fees) for qty

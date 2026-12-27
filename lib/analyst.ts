@@ -235,7 +235,13 @@ export async function fundamentals(sym: string): Promise<Section[]> {
 
 /** The habits your own closed trades show. */
 export function performance(acct: Account): Section[] {
-  const h = acct.history;
+  // parts of one trade count as one trade, once its last part has closed
+  const whole = new Map<number, Closed>(), open = new Set(acct.positions.map(p => p.id));
+  for (const t of acct.history) {
+    const id = t.of ?? t.id, had = whole.get(id);
+    if (!open.has(id)) whole.set(id, had ? { ...had, net: had.net + t.net } : t);
+  }
+  const h = [...whole.values()];
   if (!h.length) return [{ title: 'Your trading', lines: ['No closed trades yet. Close a few practice trades and ask again.'] }];
   const wins = h.filter(t => t.net > 0), losses = h.filter(t => t.net <= 0), sum = (l: Closed[]) => l.reduce((s, t) => s + t.net, 0);
   const avgW = wins.length ? sum(wins) / wins.length : 0, avgL = losses.length ? -sum(losses) / losses.length : 0, lev = h.reduce((s, t) => s + t.lev, 0) / h.length;

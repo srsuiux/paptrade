@@ -99,6 +99,35 @@ export class AccountStore {
     return pos.id;
   }
 
+  /** Book the result of part of a trade now; the rest stays open with the same entry, stop and liquidation price. */
+  closePart(id: number, pct: number, reason = 'Partial close', exit?: number) {
+    const a = this.state, p = a.positions.find(x => x.id === id); if (!p || !(pct > 0)) return;
+    const f = futOf(p.sym), k = pct / 100, size = p.size * k;
+    if (k >= 1 || Number((p.size - size).toFixed(f.qtyDec)) <= 0 || Number(size.toFixed(f.qtyDec)) <= 0) return this.close(id, reason === 'Partial close' ? 'Manual' : reason, exit);   // too small to split
+    const ex = exit ?? this.last[p.sym];
+    if (ex == null) { this.toast(`Waiting for a ${p.sym} price. The trade is still open.`, 'bad'); return; }
+    const margin = p.margin * k, openFee = p.fee * k, closeFee = size * ex * FEE;
+    const gross = Math.max((ex - p.entry) * size * dirOf(p.side), -margin), net = gross - closeFee - openFee;
+    const part = { id: a.nextId, of: p.id, sym: p.sym, side: p.side, lev: p.lev, size, entry: p.entry, exit: ex, net, reason: `${reason} ${pct}%`, ts: Date.now(), openTs: p.ts };
+    const atTp = reason === 'Take profit';
+    const rest: Position = { ...p, size: p.size - size, margin: p.margin - margin, fee: p.fee - openFee, booked: (p.booked ?? 0) + net, ...(atTp ? { tp: null, tpPct: undefined } : {}) };
+    // the trade is counted, as a win or a loss, only when its last part closes
+    this.set(this.L({
+      ...a, nextId: a.nextId + 1, wallet: a.wallet + gross - closeFee,
+      history: [part, ...a.history].slice(0, 200), positions: a.positions.map(x => (x.id === id ? rest : x)),
+    }, 'trade', `${reason} ${pct}% · ${p.sym} ${p.side.toUpperCase()} ${p.lev}x #${p.id} · ${sgn(net)}`,
+      `Entry ${fmt(p.entry, f.dec)} → Exit ${fmt(ex, f.dec)} · Closed ${size.toFixed(f.qtyDec)} of ${p.size.toFixed(f.qtyDec)} ${p.sym} · Fees ${usd(closeFee + openFee, 3)} · Net ${sgn(net)} · Margin still in ${usd(rest.margin)}${atTp ? ' · No take profit on the rest' : ''}`, p.sym));
+    this.toast(`Booked ${pct}% of ${p.sym} ${p.side.toUpperCase()} · ${sgn(net)} · the rest is still open`, net > 0 ? 'good' : 'bad');
+    this.onClosed(net);
+  }
+
+  /** How much of the trade the take profit closes when it is hit. */
+  setTpPct(id: number, pct: number) {
+    const a = this.state, p = a.positions.find(x => x.id === id); if (!p || (p.tpPct ?? 100) === pct) return;
+    this.set(this.L({ ...a, positions: a.positions.map(x => (x.id === id ? { ...x, tpPct: pct } : x)) },
+      'trade', `Take profit closes ${pct}% · ${p.sym} #${p.id}`, `Was ${p.tpPct ?? 100}%`, p.sym));
+  }
+
   close(id: number, reason: string, exit?: number) {
     const a = this.state, i = a.positions.findIndex(p => p.id === id); if (i < 0) return;
     const p = a.positions[i], f = futOf(p.sym), ex = exit ?? this.last[p.sym];
@@ -107,11 +136,12 @@ export class AccountStore {
     if (reason === 'Liquidated') { gross = -p.margin; closeFee = 0; }
     gross = Math.max(gross, -p.margin);
     const net = gross - closeFee - p.fee;
-    const closed = { id: p.id, sym: p.sym, side: p.side, lev: p.lev, size: p.size, entry: p.entry, exit: ex, net, reason, ts: Date.now(), openTs: p.ts };
+    const closed = { id: p.id, sym: p.sym, side: p.side, lev: p.lev, size: p.size, entry: p.entry, exit: ex, net, reason, ts: Date.now(), openTs: p.ts, ...(p.booked != null ? { total: net + p.booked } : {}) };
+    const whole = net + (p.booked ?? 0);
     const label = reason === 'Manual' ? 'Closed (manual)' : reason;
-    const d = `Entry ${fmt(p.entry, f.dec)} → Exit ${fmt(ex, f.dec)} · Gross ${sgn(gross)} · Fees ${usd(closeFee + p.fee, 3)} · Net ${sgn(net)} · Held ${Math.max(1, Math.round((Date.now() - p.ts) / 1000))}s`;
+    const d = `Entry ${fmt(p.entry, f.dec)} → Exit ${fmt(ex, f.dec)} · Gross ${sgn(gross)} · Fees ${usd(closeFee + p.fee, 3)} · Net ${sgn(net)} · Held ${Math.max(1, Math.round((Date.now() - p.ts) / 1000))}s${p.booked != null ? ` · Whole trade ${sgn(whole)}` : ''}`;
     this.set(this.L({
-      ...a, wallet: a.wallet + gross - closeFee, trades: a.trades + 1, wins: a.wins + (net > 0 ? 1 : 0),
+      ...a, wallet: a.wallet + gross - closeFee, trades: a.trades + 1, wins: a.wins + (whole > 0 ? 1 : 0),
       history: [closed, ...a.history].slice(0, 200), positions: a.positions.filter(x => x.id !== id),
     }, 'trade', `${label} · ${p.sym} ${p.side.toUpperCase()} ${p.lev}x #${p.id} · ${sgn(net)}`, d, p.sym));
     this.toast(`${reason === 'Manual' ? 'Closed' : reason} · ${p.sym} ${p.side.toUpperCase()} ${p.lev}x · ${sgn(net)}`, net > 0 ? 'good' : 'bad');
@@ -126,7 +156,7 @@ export class AccountStore {
   setLevel(id: number, k: 'tp' | 'sl', v: number | null) {
     const a = this.state, p = a.positions.find(x => x.id === id); if (!p) return;
     const f = futOf(p.sym), old = p[k];
-    this.set(this.L({ ...a, positions: a.positions.map(x => (x.id === id ? { ...x, [k]: v } : x)) },
+    this.set(this.L({ ...a, positions: a.positions.map(x => (x.id === id ? { ...x, [k]: v, ...(k === 'tp' && v == null ? { tpPct: undefined } : {}) } : x)) },
       'trade', `${v == null ? 'Removed' : old ? 'Moved' : 'Set'} ${k === 'tp' ? 'take profit' : 'stop loss'} · ${p.sym} #${p.id}`, `${old ? fmt(old, f.dec) : '—'} → ${v == null ? '—' : fmt(v, f.dec)}`, p.sym));
   }
 
@@ -137,11 +167,11 @@ export class AccountStore {
       if (p.side === 'long') {
         if (price <= p.liq) this.close(p.id, 'Liquidated', p.liq);
         else if (p.sl && price <= p.sl) this.close(p.id, 'Stop loss', p.sl);
-        else if (p.tp && price >= p.tp) this.close(p.id, 'Take profit', p.tp);
+        else if (p.tp && price >= p.tp) this.closePart(p.id, p.tpPct ?? 100, 'Take profit', p.tp);
       } else {
         if (price >= p.liq) this.close(p.id, 'Liquidated', p.liq);
         else if (p.sl && price >= p.sl) this.close(p.id, 'Stop loss', p.sl);
-        else if (p.tp && price <= p.tp) this.close(p.id, 'Take profit', p.tp);
+        else if (p.tp && price <= p.tp) this.closePart(p.id, p.tpPct ?? 100, 'Take profit', p.tp);
       }
     }
   }

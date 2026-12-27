@@ -61,9 +61,9 @@ export default function PositionsPanel({ store, feed, acct, onFocus }: { store: 
                   <td><button className="poslink" title={`Open the ${p.sym} chart on this trade`} onClick={() => onFocus(p.id)}>{p.sym}</button></td>
                   <td className={p.side}><b>{p.side.toUpperCase()} {p.lev}x</b></td>
                   <td>{p.size.toFixed(f.qtyDec)}</td><td>{fmt(p.entry, f.dec)}</td><td>{last != null ? fmt(last, f.dec) : '—'}</td>
-                  <td className="dn">{fmt(p.liq, f.dec)}</td><td>{p.tp ? fmt(p.tp, f.dec) : '—'} / {p.sl ? fmt(p.sl, f.dec) : '—'}</td>
-                  <td>{usd(p.margin)}</td>{last == null ? <td>—</td> : <td className={pnl >= 0 ? 'up' : 'dn'}>{sgn(pnl)} ({((pnl / p.margin) * 100).toFixed(1)}%)</td>}
-                  <td><button className="mini" onClick={() => onFocus(p.id)}>{p.sym === feed.fs.sym ? 'Focus' : 'Open chart'}</button> <button className="mini" onClick={() => store.close(p.id, 'Manual')}>Close</button></td>
+                  <td className="dn">{fmt(p.liq, f.dec)}</td><td>{p.tp ? fmt(p.tp, f.dec) + ((p.tpPct ?? 100) < 100 ? ` (${p.tpPct}%)` : '') : '—'} / {p.sl ? fmt(p.sl, f.dec) : '—'}</td>
+                  <td>{usd(p.margin)}</td>{last == null ? <td>—</td> : <td className={pnl >= 0 ? 'up' : 'dn'}>{sgn(pnl)} ({((pnl / p.margin) * 100).toFixed(1)}%){p.booked != null && <small className="muted"> booked {sgn(p.booked)}</small>}</td>}
+                  <td><button className="mini" onClick={() => onFocus(p.id)}>{p.sym === feed.fs.sym ? 'Focus' : 'Open chart'}</button> {[25, 50, 75].map(n => <button key={n} className="mini" title={`Close ${n}% at market and keep the rest open`} onClick={() => store.closePart(p.id, n)}>{n}%</button>)} <button className="mini" onClick={() => store.close(p.id, 'Manual')}>Close</button></td>
                 </tr>
               );
             })}</tbody>
@@ -74,7 +74,7 @@ export default function PositionsPanel({ store, feed, acct, onFocus }: { store: 
             <thead><tr><th>Closed</th><th>Symbol</th><th>Side</th><th>Size</th><th>Entry</th><th>Exit</th><th>Net P&amp;L</th><th>Reason</th></tr></thead>
             <tbody>{acct.history.map(h => {
               const f = futOf(h.sym);
-              return <tr key={h.id + '-' + h.ts}><td>{stamp(h.ts)}</td><td><b>{h.sym}</b></td><td className={h.side}><b>{h.side.toUpperCase()} {h.lev}x</b></td><td>{h.size.toFixed(f.qtyDec)}</td><td>{fmt(h.entry, f.dec)}</td><td>{fmt(h.exit, f.dec)}</td><td className={h.net >= 0 ? 'up' : 'dn'}>{sgn(h.net)}</td><td>{h.reason}</td></tr>;
+              return <tr key={h.id + '-' + h.ts}><td>{stamp(h.ts)}</td><td><b>{h.sym}</b></td><td className={h.side}><b>{h.side.toUpperCase()} {h.lev}x</b></td><td>{h.size.toFixed(f.qtyDec)}</td><td>{fmt(h.entry, f.dec)}</td><td>{fmt(h.exit, f.dec)}</td><td className={h.net >= 0 ? 'up' : 'dn'}>{sgn(h.net)}</td><td>{h.reason}{h.total != null && <small className="muted"> · whole trade {sgn(h.total)}</small>}</td></tr>;
             })}</tbody>
           </table>
         ) : <div className="empty">No closed trades yet.</div>)}
