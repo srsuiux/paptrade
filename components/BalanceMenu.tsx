@@ -5,9 +5,10 @@ import { available, equity, marginUsed, totalUpnl } from '@/lib/engine';
 import { sgn, usd } from '@/lib/format';
 import type { AccountStore } from '@/lib/store';
 import type { Account } from '@/lib/types';
+import { Download, Plus } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
 
-/** Header balance; click it for the account details. */
+/** Header balance with a deposit button beside it; either opens the account details. */
 export default function BalanceMenu({ store, acct, onAdd }: { store: AccountStore; acct: Account; onAdd: () => void }) {
   const [open, setOpen] = useState(false), [reset, setReset] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -25,7 +26,8 @@ export default function BalanceMenu({ store, acct, onAdd }: { store: AccountStor
 
   return (
     <div className="bal below" ref={box}>
-      {reset && <ConfirmModal title="Reset balance to $0?" body="Your open positions and holdings will be removed. This cannot be undone." confirm="Reset balance" danger onCancel={() => setReset(false)} onConfirm={() => { setReset(false); store.resetBalance(); }} />}
+      {reset && <ConfirmModal title="Reset balance to $0?" body="Your open positions will be removed. This cannot be undone." confirm="Reset balance" danger onCancel={() => setReset(false)} onConfirm={() => { setReset(false); store.resetBalance(); }} />}
+      <button className={'baldep' + (open ? ' on' : '')} title="Deposit" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}><Download aria-hidden="true" /><span>Deposit</span></button>
       <button className={'balgold' + (open ? ' on' : '')} title="Account details" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
         {usd(eq)}
       </button>
@@ -40,7 +42,7 @@ export default function BalanceMenu({ store, acct, onAdd }: { store: AccountStor
           <div><label>Trades</label><span>{acct.trades}</span></div>
           <div><label>Win rate</label><span>{acct.trades ? Math.round((acct.wins / acct.trades) * 100) + '%' : '—'}</span></div>
         </div>
-        <button className="mini accent wide" onClick={then(onAdd)}>＋ Add practice money</button>
+        <button className="mini accent wide" onClick={then(onAdd)}><Plus size={14} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> Add practice balance</button>
         <button className="mini wide dnbtn" onClick={() => { setOpen(false); setReset(true); }}>Reset balance to $0</button>
       </div>}
     </div>

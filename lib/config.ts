@@ -1,15 +1,15 @@
+import { COINS } from './coins';
 import type { Template } from './types';
 
 export const START = 100;          // starting futures balance
 export const FEE = 0.0005;         // 0.05% taker fee per side (futures)
-export const SPOT_FEE = 0.001;     // 0.1% fee on spot buys / sells
 export const MMR = 0.005;          // maintenance margin
 
 export interface FutSym {
   sym: string; name: string; dec: number; qtyDec: number;
   deribit: string; linear: boolean;   // linear = contract amount is in coins, inverse = amount is in USD
   coinbase: string; demoBase: number; color: string;
-  cat: Category; yahoo?: string; custom?: boolean;     // non-crypto markets come from Yahoo Finance (delayed), crypto from Deribit / Coinbase
+  cat: Category; yahoo?: string; custom?: boolean; extra?: boolean;     // non-crypto markets come from Yahoo Finance (delayed), crypto from Deribit / Coinbase
 }
 export type Category = 'Crypto' | 'Futures' | 'Metals' | 'Energy' | 'Forex' | 'Stocks';
 export const CATEGORIES: Category[] = ['Crypto', 'Futures', 'Metals', 'Energy', 'Forex', 'Stocks'];
@@ -21,6 +21,7 @@ export const FUT_SYMS: FutSym[] = [
   { sym: 'SOL',  name: 'Solana',   dec: 3, qtyDec: 2, deribit: 'SOL_USDC-PERPETUAL', linear: true,  coinbase: 'SOL-USD',  demoBase: 220,    color: '#19d3a2', cat: 'Crypto' },
   { sym: 'XRP',  name: 'XRP',      dec: 4, qtyDec: 1, deribit: 'XRP_USDC-PERPETUAL', linear: true,  coinbase: 'XRP-USD',  demoBase: 2.4,    color: '#9ab0c6', cat: 'Crypto' },
   { sym: 'DOGE', name: 'Dogecoin', dec: 5, qtyDec: 0, deribit: 'DOGE_USDC-PERPETUAL', linear: true, coinbase: 'DOGE-USD', demoBase: 0.38,   color: '#e0b84a', cat: 'Crypto' },
+  ...COINS,
   { sym: 'ES', name: 'S&P 500 E-mini', dec: 2, qtyDec: 2, deribit: '', linear: true, coinbase: '', demoBase: 7100, color: '#4f8cff', cat: 'Futures', yahoo: 'ES=F' },
   { sym: 'NQ', name: 'Nasdaq 100 E-mini', dec: 2, qtyDec: 2, deribit: '', linear: true, coinbase: '', demoBase: 26400, color: '#4f8cff', cat: 'Futures', yahoo: 'NQ=F' },
   { sym: 'YM', name: 'Dow Jones E-mini', dec: 0, qtyDec: 2, deribit: '', linear: true, coinbase: '', demoBase: 49000, color: '#4f8cff', cat: 'Futures', yahoo: 'YM=F' },
@@ -48,22 +49,10 @@ export const FUT_SYMS: FutSym[] = [
   { sym: 'MSFT', name: 'Microsoft', dec: 2, qtyDec: 3, deribit: '', linear: true, coinbase: '', demoBase: 439.9, color: '#4f8cff', cat: 'Stocks', yahoo: 'MSFT' },
   { sym: 'AMZN', name: 'Amazon', dec: 2, qtyDec: 3, deribit: '', linear: true, coinbase: '', demoBase: 252.4, color: '#f7931a', cat: 'Stocks', yahoo: 'AMZN' },
 ];
+/** The chart trades these with leverage. Everything else is for watching and predicting. */
+export const TRADE_CATS: Category[] = ['Crypto', 'Metals', 'Forex'];
+export const tradable = (f: FutSym) => TRADE_CATS.includes(f.cat);
 export const futOf = (sym: string) => FUT_SYMS.find(s => s.sym === sym) ?? FUT_SYMS[0];
-
-export interface SpotCoin { sym: string; name: string; coinbase: string; demoBase: number; dec: number; qtyDec: number }
-export const SPOT_COINS: SpotCoin[] = [
-  { sym: 'BTC',  name: 'Bitcoin',   coinbase: 'BTC-USD',  demoBase: 100000, dec: 2, qtyDec: 6 },
-  { sym: 'ETH',  name: 'Ethereum',  coinbase: 'ETH-USD',  demoBase: 3600,   dec: 2, qtyDec: 5 },
-  { sym: 'SOL',  name: 'Solana',    coinbase: 'SOL-USD',  demoBase: 220,    dec: 2, qtyDec: 4 },
-  { sym: 'XRP',  name: 'XRP',       coinbase: 'XRP-USD',  demoBase: 2.4,    dec: 4, qtyDec: 2 },
-  { sym: 'DOGE', name: 'Dogecoin',  coinbase: 'DOGE-USD', demoBase: 0.38,   dec: 5, qtyDec: 1 },
-  { sym: 'ADA',  name: 'Cardano',   coinbase: 'ADA-USD',  demoBase: 0.95,   dec: 4, qtyDec: 2 },
-  { sym: 'LINK', name: 'Chainlink', coinbase: 'LINK-USD', demoBase: 24,     dec: 3, qtyDec: 3 },
-  { sym: 'AVAX', name: 'Avalanche', coinbase: 'AVAX-USD', demoBase: 46,     dec: 3, qtyDec: 3 },
-  { sym: 'LTC',  name: 'Litecoin',  coinbase: 'LTC-USD',  demoBase: 120,    dec: 2, qtyDec: 4 },
-  { sym: 'DOT',  name: 'Polkadot',  coinbase: 'DOT-USD',  demoBase: 8,      dec: 3, qtyDec: 3 },
-];
-export const spotOf = (sym: string) => SPOT_COINS.find(s => s.sym === sym) ?? SPOT_COINS[0];
 
 // dres / cb are what Deribit and Coinbase are asked for; when shorter than sec, candles are combined
 export interface Tf { k: string; sec: number; dres: string; cb: number }

@@ -177,7 +177,10 @@ function clearWorkingCopy() {
   localStorage.removeItem(LOADED_KEY);
 }
 
-/** Data this browser kept before accounts existed (not in any database yet). */
+/** Whether the working copy in this browser belongs to an account's database. */
+export const hasAccountData = () => !!localStorage.getItem(LOADED_KEY);
+
+/** Data in this browser that is in no database yet: a guest's, or from before accounts existed. */
 export function legacyDataKeys() {
   return localStorage.getItem(LOADED_KEY) ? [] : appKeys().filter(k => !DEVICE_KEYS.has(k));
 }
@@ -259,9 +262,8 @@ export async function signOutLocal() {
 
 /** Deletes the account and its database for good. */
 export async function deleteAccountAndDb(a: LocalAccount) {
-  await detach();
-  clearWorkingCopy();
-  localStorage.removeItem(ACTIVE_KEY);
+  if (a.db && localStorage.getItem(LOADED_KEY) === a.db) { await detach(); clearWorkingCopy(); }
+  if (activeAccount()?.id === a.id) localStorage.removeItem(ACTIVE_KEY);
   if (a.db) await new Promise<void>(ok => { const r = indexedDB.deleteDatabase(a.db!); r.onsuccess = r.onerror = r.onblocked = () => ok(); });
   const db = await registry();
   try { const t = db.transaction('accounts', 'readwrite'); t.objectStore('accounts').delete(a.id); await done(t); } finally { db.close(); }

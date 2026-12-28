@@ -75,16 +75,24 @@ export function removeCoin(sym: string) { const i = FUT_SYMS.findIndex(f => f.sy
 if (typeof window !== 'undefined') {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '[]');
-    if (Array.isArray(raw)) for (const c of raw) if (c && typeof c.sym === 'string' && /^[A-Z0-9.\-]{1,12}$/.test(c.sym) && !FUT_SYMS.some(f => f.sym === c.sym)) FUT_SYMS.push(c.cat === 'Stocks' && typeof c.yahoo === 'string' ? { ...c, deribit: '', coinbase: '', cat: 'Stocks', custom: true } : { ...c, deribit: '', cat: 'Crypto', custom: true });
+    if (Array.isArray(raw)) for (const c of raw) {
+      // a stock you added keeps its ticker even where a built-in coin now shares it: its trades are in that stock
+      const clash = FUT_SYMS.findIndex(f => f.sym === c?.sym);
+      if (clash >= 0 && c.cat === 'Stocks' && FUT_SYMS[clash].extra) FUT_SYMS.splice(clash, 1);
+      if (c && typeof c.sym === 'string' && /^[A-Z0-9.\-]{1,12}$/.test(c.sym) && !FUT_SYMS.some(f => f.sym === c.sym)) FUT_SYMS.push(c.cat === 'Stocks' && typeof c.yahoo === 'string' ? { ...c, deribit: '', coinbase: '', cat: 'Stocks', custom: true } : { ...c, deribit: '', cat: 'Crypto', custom: true });
+    }
   } catch { /* ignore */ }
 }
 
-/** Live price and 24h change for custom coins straight from Coinbase. */
-export async function customQuotes(): Promise<Record<string, { price: number; prev: number }>> {
-  const out: Record<string, { price: number; prev: number }> = {};
-  await Promise.all(customCoins().filter(f => !f.yahoo).map(async f => {
-    try { const s = await get(`/products/${f.coinbase}/stats`); if (s && Number(s.last) > 0) out[f.coinbase] = { price: Number(s.last), prev: Number(s.open) || Number(s.last) }; } catch { /* skip */ }
-  }));
+/** Price and 24h change for the coins Yahoo is not asked about: one Coinbase request covers all of them. */
+let stats: { at: number; data: Promise<Record<string, any>> } | null = null;
+export async function coinQuotes(): Promise<Record<string, { price: number; prev: number }>> {
+  if (!stats || Date.now() - stats.at > 30_000) stats = { at: Date.now(), data: get('/products/stats').then(d => d ?? {}).catch(() => { stats = null; return {}; }) };
+  const all = await stats.data, out: Record<string, { price: number; prev: number }> = {};
+  for (const f of FUT_SYMS) {
+    const s = !f.yahoo && !f.deribit ? all[f.coinbase]?.stats_24hour : null;
+    if (s && Number(s.last) > 0) out[f.coinbase] = { price: Number(s.last), prev: Number(s.open) || Number(s.last) };
+  }
   return out;
 }
 

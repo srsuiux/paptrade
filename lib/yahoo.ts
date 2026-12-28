@@ -16,9 +16,12 @@ async function chart(symbol: string, interval: string, range: string, ttl: numbe
 }
 
 export async function quote(symbol: string) {
-  const m = (await chart(symbol, '1m', '1d', 8000)).meta;
-  return { price: m.regularMarketPrice as number, prev: (m.chartPreviousClose ?? m.previousClose) as number };
+  const res = await chart(symbol, '1m', '1d', 2000), m = res.meta;
+  const closes = ((res.indicators?.quote?.[0]?.close ?? []) as unknown[]).filter((v): v is number => typeof v === 'number' && isFinite(v));
+  return { price: m.regularMarketPrice as number, prev: (m.chartPreviousClose ?? m.previousClose) as number, spark: thin(closes, 40) };
 }
+/** At most `n` values, evenly picked, always ending on the latest: enough for a sparkline. */
+const thin = (v: number[], n: number) => (v.length <= n ? v : Array.from({ length: n }, (_, i) => v[Math.round((i * (v.length - 1)) / (n - 1))]));
 
 // seconds per candle -> [Yahoo interval, range, bucket seconds when Yahoo has no such interval]. Each covers more than a week.
 const MAP: Record<number, [string, string, number?]> = {

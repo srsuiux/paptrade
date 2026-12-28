@@ -1,4 +1,5 @@
 'use client';
+import { Compass } from 'lucide-react';
 import { kvSet } from '@/lib/localdb';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
@@ -6,7 +7,7 @@ type Step = { sel?: string; title: string; body: string; side?: 'left' | 'right'
 
 const STEPS: Step[] = [
   { title: 'Welcome to practice trading', body: 'This takes about a minute. You trade with simulated money, so you can learn how a trade works with nothing at stake. This tour is only about how the screen works.', side: 'center' },
-  { sel: '#watchlist', title: 'Markets', body: 'Pick a market here: crypto, futures, gold, oil, forex or stocks. Click a row to load it on the chart. Your practice balance is in the header, beside Trade Quest.', side: 'left' },
+  { sel: '#watchlist', title: 'Markets', body: 'Pick a market here: crypto, futures, gold, oil, forex or stocks. Click a row to load it on the chart. Your practice balance is in the header.', side: 'left' },
   { sel: '#chartRow', title: 'The chart', body: 'Prices move here. Change the timeframe, chart type and indicators from the toolbar above, and use "Chart settings" for more. Scroll to zoom, drag to move.', side: 'bottom' },
   { sel: '#drawbar', title: 'Drawing tools', body: 'Mark levels and trends: lines, rays, Fibonacci, boxes and text. They are saved for you.', side: 'right' },
   { sel: '#orderdock', title: 'Place a practice trade', body: 'Choose leverage and margin, then press Long if you expect the price to rise, or Short if you expect it to fall. Set a stop loss so a bad trade has a limit. Remember that more leverage means a faster loss.', side: 'left' },
@@ -90,6 +91,7 @@ export default function Tour() {
     <div className="tour" role="dialog" aria-modal="true" aria-label="Getting started tour">
       <div className="tourshade" onClick={e => e.stopPropagation()} style={box ? { left: box.x, top: box.y, width: box.w, height: box.h } : { left: '50%', top: '50%', width: 0, height: 0 }} />
       <div className="tourcard" ref={card} style={{ left: pos.left, top: pos.top }}>
+        <i className="tourico" aria-hidden="true"><Compass /></i>
         <div className="tourstep" key={"s" + i}>Step {i + 1} of {STEPS.length}</div>
         <h3 key={"h" + i}>{s.title}</h3>
         <p key={"p" + i}>{s.body}</p>

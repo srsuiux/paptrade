@@ -1,7 +1,8 @@
 'use client';
 import Logo from './Logo';
-import { useEffect, useRef, useState } from 'react';
-import AccountFlow from './AccountFlow';
+import { useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+import { afterSignIn } from '@/lib/popout';
 import ThemeFab from './ThemeFab';
 
 type Shot = { src: string; alt: string };
@@ -46,7 +47,7 @@ function FinalCandles() {
 }
 
 export default function Landing() {
-  const [onboarding, setOnboarding] = useState(false);
+  const router = useRouter();
   const root = useRef<HTMLDivElement>(null);
   const mock = useRef<HTMLDivElement>(null);
 
@@ -73,7 +74,10 @@ export default function Landing() {
   };
   const rest = () => { mock.current?.style.setProperty('--mx', '0'); mock.current?.style.setProperty('--my', '0'); };
   const jump = (id: string) => (e: React.MouseEvent) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  const start = () => setOnboarding(true);
+  const start = () => {   // straight into the dashboard as a guest; a shared link goes on to its asset
+    const q = new URLSearchParams(window.location.search);
+    router.push(afterSignIn(q.get('asset'), q.get('tf')));
+  };
 
   return (
     <div id="landing" ref={root}>
@@ -174,7 +178,6 @@ export default function Landing() {
       </footer>
 
       <ThemeFab />
-      {onboarding && <AccountFlow mode={{ kind: 'landing' }} onClose={() => setOnboarding(false)} />}
     </div>
   );
 }

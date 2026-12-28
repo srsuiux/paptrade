@@ -1,6 +1,6 @@
 // Private links for the game. The address bar never says which lesson or step you are on (no "?lesson=u1-1&call=1" to guess or edit):
 // it carries a random token, and the token means something only on this device, in this account's database.
-//   /trade-practice-gamified?run=Qm3x…   →   { kind: 'lesson', id: 'u1-2', at: 3 }
+//   /learn?run=Qm3x…   →   { kind: 'lesson', id: 'u1-2', at: 3 }
 // A typed or shared link with an unknown token opens the path, so nobody can jump into a locked lesson by editing the URL.
 import { kvSet } from './localdb';
 

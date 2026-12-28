@@ -1,13 +1,14 @@
 'use client';
 import { kvSet, kvRemove } from '@/lib/localdb';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { CATEGORIES, FUT_SYMS, type Category } from '@/lib/config';
+import { CATEGORIES, FUT_SYMS, tradable, type Category } from '@/lib/config';
 import { fmt } from '@/lib/format';
-import type { MarketFeed } from '@/lib/market';
+import { PriceWatch, type MarketFeed } from '@/lib/market';
 import type { Account } from '@/lib/types';
 import type { AccountStore } from '@/lib/store';
 import type { DrawStore } from '@/lib/drawStore';
 import { usePersisted } from '@/lib/persist';
+import { tickerCoins, watchTickers } from '@/lib/tickers';
 import AddCoinModal from './AddCoinModal';
 import { onCustomChange, removeCoin } from '@/lib/customCoins';
 import { fetchQuotes, quoteKey as ysym, type Quote as Q } from '@/lib/quotes';
@@ -19,6 +20,18 @@ export default function Watchlist({ feed, acct, store, draw, onSymbol, children 
   const [ver, setVer] = useState(0);   // bumps when coins are added or removed
   const [adding, setAdding] = useState<'Crypto' | 'Stocks' | null>(null);
   useEffect(() => { setVer(v => v + 1); return onCustomChange(() => setVer(v => v + 1)); }, []);   // saved coins are restored on the client, so draw them after mount
+  // crypto streams as it trades; the chart's own market already has its feed
+  const streamed = useRef<Record<string, number>>({});
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const watcher = new PriceWatch();
+    watcher.onPrice = (s, p) => { streamed.current[s] = p; };
+    watcher.onLost = s => { delete streamed.current[s]; };
+    watcher.sync(FUT_SYMS.filter(f => f.deribit).map(f => f.sym));
+    const stop = watchTickers((s, p) => { streamed.current[s] = p; if (s !== feed.fs.sym) draw.checkAlerts(s, p); }, () => { for (const f of tickerCoins()) delete streamed.current[f.sym]; });
+    const t = setInterval(() => redraw(n => n + 1), 500);
+    return () => { clearInterval(t); watcher.stop(); stop(); };
+  }, [ver]);
   const [shut, setShut] = usePersisted<Partial<Record<Category, boolean>>>('watch.shut', {});
 
   useEffect(() => {
@@ -27,16 +40,18 @@ export default function Watchlist({ feed, acct, store, draw, onSymbol, children 
       try {
         const d = await fetchQuotes(); if (!alive) return; setQuotes(d);
         // alerts on markets that are not open on the chart are checked from these prices
-        for (const f of FUT_SYMS) { const y = d[ysym(f)]; if (y && f.sym !== feed.fs.sym && draw.alerts.some(a => a.sym === f.sym)) draw.checkAlerts(f.sym, y.price); }
+        for (const f of FUT_SYMS) { const y = d[ysym(f)]; if (y && (f.yahoo || f.deribit) && f.sym !== feed.fs.sym && draw.alerts.some(a => a.sym === f.sym)) draw.checkAlerts(f.sym, y.price); }
       } catch { /* keep the last numbers */ }
     };
-    load(); const t = setInterval(load, 10000);
+    load(); const t = setInterval(load, 5000);
     return () => { alive = false; clearInterval(t); };
   }, [ver]);
 
   const groups = useMemo(() => {
-    return CATEGORIES.map(cat => ({ cat, rows: FUT_SYMS.filter(f => f.cat === cat) })).filter(g => g.rows.length);
-  }, [ver]);
+    // only what can be traded; a trade already open on another market stays listed, so it can be reached and closed
+    const listed = (f: (typeof FUT_SYMS)[number]) => tradable(f) || acct.positions.some(p => p.sym === f.sym);
+    return CATEGORIES.map(cat => ({ cat, rows: FUT_SYMS.filter(f => f.cat === cat && listed(f)) })).filter(g => g.rows.length);
+  }, [ver, acct.positions]);
 
   const sgn = (v: number, d: number) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
   const root = useRef<HTMLElement>(null);
@@ -81,8 +96,8 @@ export default function Watchlist({ feed, acct, store, draw, onSymbol, children 
               </div>
               {!closed && rows.map(f => {
                 const live = f.sym === feed.fs.sym, y = quotes[ysym(f)];
-                const price = live && feed.mkt.price != null ? feed.mkt.price : y?.price ?? null;
-                const pct = live && feed.mkt.chg24 != null ? feed.mkt.chg24 : y && y.prev ? ((y.price - y.prev) / y.prev) * 100 : null;
+                const price = live && feed.mkt.price != null ? feed.mkt.price : streamed.current[f.sym] ?? y?.price ?? null;
+                const pct = live && feed.mkt.chg24 != null ? feed.mkt.chg24 : y && y.prev && price != null ? ((price - y.prev) / y.prev) * 100 : null;
                 const abs = price != null && pct != null ? price - price / (1 + pct / 100) : null;
                 const open = acct.positions.some(x => x.sym === f.sym), tone = pct == null ? '' : pct >= 0 ? 'up' : 'dn';
                 return (

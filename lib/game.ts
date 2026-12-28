@@ -63,7 +63,6 @@ function cleanPrefs(p: Partial<Prefs> | undefined): Prefs {
   return { secs, qty, sound: typeof p?.sound === 'boolean' ? p.sound : DEFAULT_PREFS.sound, chart, candle, histTf };
 }
 
-/* The chance, price and payout of a contract are worked out in lib/odds.ts. */
 
 export interface Question {
   kind: Kind; sym: GSym; secs: number;

@@ -1,8 +1,8 @@
 import { kvSet } from '@/lib/localdb';
-import { FEE, SPOT_FEE, START, futOf, spotOf } from './config';
+import { FEE, START, futOf } from './config';
 import { available, dirOf, liqPrice, maxMargin, newAcct } from './engine';
 import { fmt, sgn, usd } from './format';
-import type { Account, LogCat, Mode, Position, Side } from './types';
+import type { Account, LogCat, Mode, Position, Prediction, Side } from './types';
 
 type Toast = (msg: string, kind?: 'good' | 'bad') => void;
 export interface OpenParams { sym: string; side: Side; price: number; lev: number; margin: number; tp: number | null; sl: number | null }
@@ -57,6 +57,16 @@ export class AccountStore {
     let a = newAcct();
     try { const s = localStorage.getItem(this.key()); if (s) a = { ...newAcct(), ...JSON.parse(s) }; } catch { /* ignore */ }
     this.state = a; this.listeners.forEach(l => l());
+    this.returnInvested();
+  }
+
+  /** The Investment wallet and coin buying were removed. Money a saved account still has there goes
+   *  back to the futures wallet, coins at what was paid for them, so none of it is lost. */
+  private returnInvested() {
+    const a = this.state, back = a.invest + Object.values(a.holdings).reduce((s, h) => s + h.cost, 0);
+    if (!(back > 0)) return;
+    this.set(this.L({ ...a, wallet: a.wallet + back, invest: 0, holdings: {} },
+      'money', `Returned ${usd(back)} to the futures wallet`, 'Investments were removed. Coins are returned at the price paid.'));
   }
 
   /** Top up the futures wallet with paper money (amounts are offered in the UI). */
@@ -69,13 +79,38 @@ export class AccountStore {
     return true;
   }
 
-  /** Reset the balance to $0: closes open trades at no P&L, empties the investment wallet and holdings.
+  /** Reset the balance to $0: closes open trades at no P&L.
    *  History and the trade log are kept. `deposits` is set so "since start" still reads from zero. */
   resetBalance() {
     const a = this.state;
-    this.set(this.L({ ...a, wallet: 0, invest: 0, positions: [], holdings: {}, deposits: -START },
-      'money', 'Balance reset to $0', `Futures wallet ${usd(a.wallet)} → $0.00 · Investment ${usd(a.invest)} → $0.00 · ${a.positions.length} open position${a.positions.length === 1 ? '' : 's'} removed`));
+    this.set(this.L({ ...a, wallet: 0, invest: 0, positions: [], holdings: {}, deposits: -START, predictions: (a.predictions ?? []).filter(p => p.result) },
+      'money', 'Balance reset to $0', `Futures wallet ${usd(a.wallet)} → $0.00 · ${a.positions.length} open position${a.positions.length === 1 ? '' : 's'} removed`));
     this.toast('Balance reset to $0', 'good');
+  }
+
+  /* ---------------- predictions ---------------- */
+  /** The stake leaves the wallet now; `settle` pays it back with the winnings. */
+  predict(p: Omit<Prediction, 'id' | 'opened'>) {
+    const a = this.state, f = futOf(p.sym);
+    if (!(p.stake >= 1)) { this.toast('Stake at least $1', 'bad'); return false; }
+    if (p.stake > available(a) + 1e-9) { this.toast(`Not enough practice balance. ${usd(available(a))} is free`, 'bad'); return false; }
+    const made: Prediction = { ...p, id: a.nextId, opened: Date.now() };
+    const what = `${p.sym} ${p.side.toUpperCase()} at or above ${fmt(p.target, f.dec)}${p.sim ? ' (simulated price)' : ''}`;
+    this.set(this.L({ ...a, nextId: a.nextId + 1, wallet: a.wallet - p.stake, predictions: [made, ...(a.predictions ?? [])].slice(0, 200) },
+      'trade', `Predicted ${what} · ${usd(p.stake)}`, `Price ${p.cents}¢ · pays ${usd((p.stake * 100) / p.cents)} if right · ends ${new Date(p.ends).toLocaleTimeString()}`, p.sym));
+    this.toast(`Predicted ${what}`, 'good');
+    return true;
+  }
+  /** `final` is the price at the end; null when none can be found, which returns the stake. */
+  settle(id: number, final: number | null) {
+    const a = this.state, p = a.predictions?.find(x => x.id === id); if (!p || p.result) return;
+    const f = futOf(p.sym);
+    const result: Prediction['result'] = final == null ? 'void' : (final >= p.target) === (p.side === 'yes') ? 'win' : 'loss';
+    const back = result === 'win' ? (p.stake * 100) / p.cents : result === 'loss' ? 0 : p.stake, pnl = back - p.stake;
+    this.set(this.L({ ...a, wallet: a.wallet + back, predictions: a.predictions!.map(x => (x.id === id ? { ...x, result, pnl, final: final ?? undefined } : x)) },
+      'trade', `Prediction ${result === 'win' ? 'won' : result === 'loss' ? 'lost' : 'returned'} · ${p.sym} ${p.side.toUpperCase()} at or above ${fmt(p.target, f.dec)} · ${sgn(pnl)}`,
+      final == null ? 'No price could be found for the end time.' : `Ended at ${fmt(final, f.dec)}`, p.sym));
+    this.toast(`${p.sym} prediction ${result === 'win' ? 'won' : result === 'loss' ? 'lost' : 'returned'} · ${sgn(pnl)}`, result === 'loss' ? 'bad' : 'good');
   }
 
   /* ---------------- futures ---------------- */
@@ -174,58 +209,5 @@ export class AccountStore {
         else if (p.tp && price <= p.tp) this.closePart(p.id, p.tpPct ?? 100, 'Take profit', p.tp);
       }
     }
-  }
-
-  /* ---------------- move money between wallets ---------------- */
-  transfer(dir: 'toInvest' | 'toFutures', amount: number): boolean {
-    const a = this.state;
-    if (!(amount >= 0.01)) { this.toast('Enter an amount of at least $0.01', 'bad'); return false; }
-    amount = Math.floor(amount * 100) / 100;
-    const rec = { id: a.transfers.length + 1, dir, amount, ts: Date.now() };
-    if (dir === 'toInvest') {
-      if (amount > available(a) + 1e-9) { this.toast(`Only ${usd(available(a))} is free in the futures wallet (open trades hold margin)`, 'bad'); return false; }
-      this.set(this.L({ ...a, wallet: a.wallet - amount, invest: a.invest + amount, transfers: [rec, ...a.transfers].slice(0, 100) },
-        'money', `Moved ${usd(amount)} Futures → Investment`, `Futures wallet ${usd(a.wallet - amount)} · Investment ${usd(a.invest + amount)}`));
-    } else {
-      if (amount > a.invest + 1e-9) { this.toast(`Only ${usd(a.invest)} is available in the investment balance`, 'bad'); return false; }
-      this.set(this.L({ ...a, wallet: a.wallet + amount, invest: a.invest - amount, transfers: [rec, ...a.transfers].slice(0, 100) },
-        'money', `Moved ${usd(amount)} Investment → Futures`, `Futures wallet ${usd(a.wallet + amount)} · Investment ${usd(a.invest - amount)}`));
-    }
-    this.toast(`Moved ${usd(amount)} ${dir === 'toInvest' ? 'to Investment balance' : 'back to Futures wallet'}`, 'good');
-    return true;
-  }
-
-  /* ---------------- spot investing (no leverage, no TP/SL) ---------------- */
-  buy(sym: string, spend: number, price: number | undefined): boolean {
-    const a = this.state, c = spotOf(sym);
-    if (!price) { this.toast('Waiting for a price…', 'bad'); return false; }
-    if (!(spend >= 1)) { this.toast('Minimum buy is $1', 'bad'); return false; }
-    spend = Math.floor(spend * 100) / 100;
-    if (spend > a.invest + 1e-9) { this.toast(`Not enough investment balance (${usd(a.invest)}). Move money in first.`, 'bad'); return false; }
-    const fee = spend * SPOT_FEE, qty = (spend - fee) / price, h = a.holdings[sym] ?? { qty: 0, cost: 0 };
-    this.set(this.L({
-      ...a, invest: a.invest - spend,
-      holdings: { ...a.holdings, [sym]: { qty: h.qty + qty, cost: h.cost + spend } },
-      orders: [{ id: a.orders.length + 1, sym, side: 'buy' as const, qty, price, usd: spend, fee, ts: Date.now() }, ...a.orders].slice(0, 200),
-    }, 'order', `Bought ${qty.toFixed(c.qtyDec)} ${sym} for ${usd(spend)}`, `Price ${fmt(price, c.dec)} · Fee ${usd(fee, 3)} · Investment balance after ${usd(a.invest - spend)}`, sym));
-    this.toast(`Bought ${qty.toFixed(c.qtyDec)} ${sym} @ ${fmt(price, c.dec)}`, 'good');
-    return true;
-  }
-
-  sell(sym: string, qty: number, price: number | undefined): boolean {
-    const a = this.state, c = spotOf(sym), h = a.holdings[sym];
-    if (!price) { this.toast('Waiting for a price…', 'bad'); return false; }
-    if (!h || h.qty <= 0) { this.toast(`You don't hold any ${sym}`, 'bad'); return false; }
-    if (!(qty > 0)) { this.toast('Enter a quantity to sell', 'bad'); return false; }
-    qty = Math.min(qty, h.qty);
-    const gross = qty * price, fee = gross * SPOT_FEE, costOut = h.cost * (qty / h.qty), pnl = gross - fee - costOut;
-    const rest = h.qty - qty, holdings = { ...a.holdings };
-    if (rest * price < 0.005) delete holdings[sym]; else holdings[sym] = { qty: rest, cost: h.cost - costOut };
-    this.set(this.L({
-      ...a, invest: a.invest + gross - fee, holdings,
-      orders: [{ id: a.orders.length + 1, sym, side: 'sell' as const, qty, price, usd: gross, fee, pnl, ts: Date.now() }, ...a.orders].slice(0, 200),
-    }, 'order', `Sold ${qty.toFixed(c.qtyDec)} ${sym} for ${usd(gross - fee)}`, `Price ${fmt(price, c.dec)} · Fee ${usd(fee, 3)} · P&L ${sgn(pnl)}`, sym));
-    this.toast(`Sold ${qty.toFixed(c.qtyDec)} ${sym} @ ${fmt(price, c.dec)} · ${sgn(pnl)}`, pnl >= 0 ? 'good' : 'bad');
-    return true;
   }
 }

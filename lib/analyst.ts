@@ -336,10 +336,14 @@ const TOPICS: [Topic, RegExp][] = [
   ['plan', /plan|entry|enter|stop|target|long|short|buy|sell/], ['action', /price action|candle|pattern|volume|atr/], ['trend', /trend|direction|\bema\b|vwap/],
 ];
 /** Pick the topic, market and timeframe out of a typed question. Anything unclear gets the full read. */
-export function parseAsk(text: string, markets: { sym: string; name: string }[]): Ask {
+export function parseAsk(text: string, markets: { sym: string; name: string; extra?: boolean }[]): Ask {
   const t = text.toLowerCase(), words = t.split(/[^a-z0-9.\-]+/);
   const said = (name: string) => ` ${words.join(' ')} `.includes(` ${name.toLowerCase()} `);
-  const sym = (markets.find(m => said(m.sym)) ?? markets.find(m => said(m.name) || said(m.name.split(' ')[0])))?.sym ?? null;
+  // the long list of coins includes ordinary words (UP, NEAR, SIGN), so those count only when typed as the ticker
+  const typed = new Set(text.split(/[^A-Za-z0-9.\-]+/));
+  const main = markets.filter(m => !m.extra);
+  const sym = (main.find(m => said(m.sym)) ?? main.find(m => said(m.name) || said(m.name.split(' ')[0]))
+    ?? markets.find(m => m.extra && ((m.sym.length > 1 && typed.has(m.sym)) || (m.name.length > 5 && said(m.name)))))?.sym ?? null;
   return {
     topic: TOPICS.find(([, re]) => re.test(t))?.[0] ?? 'full',
     sym, tf: TFS.find(x => words.includes(x.k.toLowerCase()))?.k ?? null,

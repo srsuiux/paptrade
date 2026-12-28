@@ -4,7 +4,7 @@ import { DISCLAIMER, checklist, fundamentals, latestPrice, parseAsk, previewOf, 
 import { SYSTEM, buildContext, snapshot, type Snapshot } from '@/lib/aiContext';
 import { explain, loadAi, providerOf, streamReply, type AiConfig, type Turn } from '@/lib/llm';
 import { AI_CHANGED, openSettings } from './AiSettings';
-import { FUT_SYMS, futOf } from '@/lib/config';
+import { FUT_SYMS, futOf, tradable } from '@/lib/config';
 import { dropChat, loadChats, saveChat, type Chat } from '@/lib/chatHistory';
 import Markdown from './Markdown';
 import TradePreview from './TradePreview';
@@ -201,7 +201,7 @@ function Panel({ acct, store, sym, tf, price, blocked, ai, onClose }: Props & { 
   const submit = (typed = text) => {
     const q = typed.trim(); if (!q || busy) return;
     // a few words manage a trade directly: "close my trade", "long", "short"
-    const words = parseAsk(q, FUT_SYMS);
+    const words = parseAsk(q, FUT_SYMS.filter(tradable));
     if (/^close( my| the)?( trade| position)?$/i.test(q)) {
       setText(''); setHistory(false);
       if (here) shut(here.id); else say({ text: `There is no open trade on ${sym} to close.` });

@@ -1,10 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Tour from './Tour';
-import { endSession } from '@/lib/session';
-import { signOutLocal } from '@/lib/localdb';
 import Chart, { type ChartHandle } from './Chart';
 import ControlsPanel from './ControlsPanel';
 import DrawToolbar from './DrawToolbar';
@@ -23,34 +20,32 @@ import Analyst from './Analyst';
 import BalanceMenu from './BalanceMenu';
 import { SettingsHost } from './AiSettings';
 import { assetUrl, marketOf, openChart, readAddress } from '@/lib/popout';
-import { addCoin, validateCoin, validateStock } from '@/lib/customCoins';
+import { addCoin, validateCoin } from '@/lib/customCoins';
 import { ReplayBook, ReplayFeed, WARMUP } from '@/lib/replay';
 import { DEFAULT_VIEW, type ViewState } from './TopBar';
 import { usePersisted } from '@/lib/persist';
 import TopBar from './TopBar';
 import { watch } from '@/lib/watch';
 import { CHART_TYPES, DEFAULT_SETTINGS, PRESETS, loadSettings, saveSettings, type ChartSettings } from '@/lib/settings';
-import { TFS, futOf, type FutSym } from '@/lib/config';
+import { TFS, futOf, tradable, type FutSym } from '@/lib/config';
 
 const RANGES: [string, number][] = [['1D', 1], ['3D', 3], ['1W', 7], ['1M', 30]];
 import { DrawStore } from '@/lib/drawStore';
 import { autoLevels, liqPrice } from '@/lib/engine';
 import { fmt } from '@/lib/format';
-import { ServicesCtx, useAccount, useDraw, useFeed, useSpot, type Services } from '@/lib/hooks';
+import { ServicesCtx, useAccount, useDraw, useFeed, type Services } from '@/lib/hooks';
 import { MarketFeed, PriceWatch } from '@/lib/market';
-import { SpotPrices } from '@/lib/spot';
 import { AccountStore } from '@/lib/store';
 import { useTheme } from '@/lib/theme';
 import { playAlert, unlockAudio } from '@/lib/alertSound';
 import type { Side, Template, TpSl } from '@/lib/types';
 
-export default function Trader({ user }: { user: string }) {
-  const router = useRouter();
-  const [svc] = useState<Services>(() => ({ store: new AccountStore(), feed: new MarketFeed(), spot: new SpotPrices(), draw: new DrawStore() }));
-  const { store, feed, spot, draw } = svc;
+export default function Trader() {
+  const [svc] = useState<Services>(() => ({ store: new AccountStore(), feed: new MarketFeed(), draw: new DrawStore() }));
+  const { store, feed, draw } = svc;
   const acct = useAccount(store);
-  useFeed(feed); useSpot(spot); useDraw(draw);
-  const { pref: themePref, theme } = useTheme();
+  useFeed(feed); useDraw(draw);
+  const { theme } = useTheme();
 
   const chart = useRef<ChartHandle>(null);
   // bar replay has its own candles, trades and drawings, all in memory
@@ -67,13 +62,13 @@ export default function Trader({ user }: { user: string }) {
   const [layout, setLayout] = usePersisted<'single' | 'grid'>('layout', 'single');
   const [gridTfs, setGridTfs] = usePersisted<string[]>('grid.tfs', ['1m', '5m', '15m', '1h']);
   const [vw, setVw] = usePersisted<ViewState>('view', DEFAULT_VIEW);
-  const [view, setView] = useState<'futures' | 'portfolio' | 'watch'>('futures');
+  const [view, setView] = useState<'futures' | 'watch'>('futures');
   const [st, setSt] = useState<ChartSettings>(DEFAULT_SETTINGS);
   const [lev, setLev] = useState(25);
   const [margin, setMargin] = useState('50');
   const [tpsl, setTpsl] = useState<TpSl>({ mode: 'auto', sl: 0.8, rr: 3, manualSl: '', manualTp: '' });
   const [full, setFull] = useState(false);
-  const [modal, setModal] = useState<null | { kind: 'move'; dir?: 'toInvest' | 'toFutures' } | { kind: 'add' } | { kind: 'trade'; sym: string; side: 'buy' | 'sell' }>(null);
+  const [modal, setModal] = useState<null | { kind: 'add' }>(null);
   const [toast, setToast] = useState<{ msg: string; kind: string; n: number } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -108,24 +103,25 @@ export default function Trader({ user }: { user: string }) {
       if (gone) return;
       // the asked-for market; otherwise the newest open trade's
       const held = store.getSnapshot().positions.at(-1)?.sym;
-      feed.fs = asked ?? (held ? futOf(held) : feed.fs);
+      // a market that is not traded here opens only while a trade on it is still open
+      const allowed = asked && (tradable(asked) || store.getSnapshot().positions.some(p => p.sym === asked.sym)) ? asked : undefined;
+      if (asked && !allowed) show(`${asked.sym} is not traded on the chart. Crypto, metals and forex are.`, 'bad');
+      feed.fs = allowed ?? (held ? futOf(held) : feed.fs);
       feed.start(); setRouted(true);
     };
     const known = want.sym ? marketOf(want.sym) : undefined;
     if (!want.sym || known) begin(known);
     else {
-      // a shared link to a market added by someone else: check it exists, then add it here too
+      // a shared link to a coin added by someone else: check it exists, then add it here too
       const sym = want.sym;
       (async () => {
-        let found = want.stock ? await validateStock(sym) : await validateCoin(sym);
-        if (!found.ok && !want.stock) found = await validateStock(sym);
-        if (found.ok) addCoin(found.coin); else show(`Could not open ${sym}. ${found.error}`, 'bad');
+        const found = want.stock ? null : await validateCoin(sym);
+        if (found?.ok) addCoin(found.coin); else show(`Could not open ${sym}. ${found ? found.error : 'Stocks are not traded on the chart.'}`, 'bad');
         begin(marketOf(sym));
       })();
     }
-    spot.start();
-    return () => { gone = true; offView(); feed.stop(); spot.stop(); offStore(); offDraw(); };
-  }, [store, feed, spot, draw]);
+    return () => { gone = true; offView(); feed.stop(); offStore(); offDraw(); };
+  }, [store, feed, draw]);
 
   // open trades on other markets keep live prices, so their stops, targets and liquidations still fire
   const [others] = useState(() => new PriceWatch());
@@ -216,7 +212,6 @@ export default function Trader({ user }: { user: string }) {
             <button className={layout === 'grid' ? 'on' : ''} title="Four timeframes at once (2×2)" onClick={() => { setReplay(null); setLayout('grid'); }}>4 charts</button>
           </div>}
           <div className="headbal"><BalanceMenu store={store} acct={acct} onAdd={() => setModal({ kind: 'add' })} /></div>
-          <Link href="/trade-practice-gamified" className="questlink" title="Trade Quest: practise BTC-PERP and ETH-PERP calls as a game">🏆 Trade Quest</Link>
         </header>
 
         {view === 'futures' ? (
@@ -251,13 +246,12 @@ export default function Trader({ user }: { user: string }) {
                 {notesOpen && !popout && <NotesPane onClose={() => setNotesOpen(false)} />}
                 {notesOpen && !popout && <Resizer target="notes" cssVar="--notes-w" min={320} max={1400} label="Drag to resize the notes" />}
                 <DrawToolbar draw={replay?.draw ?? draw} sym={feed.fs.sym} onSnapshot={() => chart.current?.snapshot()}>
-                  <TopBar feed={feed} acct={acct} store={store} draw={draw} themePref={themePref}
+                  <TopBar feed={feed} acct={acct} store={store} draw={draw}
           onAdd={() => setModal({ kind: 'add' })}
           notesOpen={notesOpen} onNotes={() => setNotesOpen(v => !v)}
           view={vw} onView={k => setVw(v => ({ ...v, [k]: !v[k] }))} layout={layout} onLayout={setLayout}
           onResetView={() => { setVw(DEFAULT_VIEW); setLayout('single'); setNotesOpen(false); }}
-          full={full} onFull={toggleFull}
-          user={user} onSignOut={async () => { await signOutLocal(); endSession(); router.replace('/'); }} />
+          full={full} onFull={toggleFull} />
                 </DrawToolbar>
                 {replay ? (
                   <Replay {...replay} settings={st} setSettings={setSettings} theme={theme} leverage={lev} setLev={setLev} margin={margin} setMargin={setMargin} chartRef={chart} onExit={() => setReplay(null)} />

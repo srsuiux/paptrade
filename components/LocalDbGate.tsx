@@ -3,63 +3,59 @@
 // First time: name the database (and bring in data already in this browser, or restore a backup).
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import AccountFlow from './AccountFlow';
 import { endSession } from '@/lib/session';
 import {
-  activeAccount, dbStats, deleteAccountAndDb, exportDb, getAccount, hasIndexedDb, importIntoOpenDb,
-  markSignedIn, openAccountDb, parseBackup, signOutLocal, type Backup, type DbStats, type LocalAccount,
+  activeAccount, dbStats, deleteAccountAndDb, exportDb, getAccount, hasAccountData, hasIndexedDb, importIntoOpenDb,
+  markSignedIn, openAccountDb, parseBackup, signOutLocal, type Backup, type DbStats,
 } from '@/lib/localdb';
 
-type Screen =
-  | { s: 'loading' }
-  | { s: 'create' }                         // signed in before accounts existed: make the account now
-  | { s: 'unlock'; acct: LocalAccount }
-  | { s: 'setup'; acct: LocalAccount }
-  | { s: 'ready'; acct: LocalAccount }
-  | { s: 'error'; msg: string };
+type Screen = { s: 'loading' } | { s: 'ready' } | { s: 'error'; msg: string };
 
-export default function LocalDbGate({ user, children }: { user: string; children: ReactNode }) {
-  const [screen, setScreen] = useState<Screen>({ s: 'loading' });
+// whose data this tab has already opened ('' for a guest), so coming back to a page does not flash the skeleton again
+let opened: string | null = null;
 
-  const enter = async (acct: LocalAccount) => {
-    if (!acct.db) { setScreen({ s: 'setup', acct }); return; }
-    try { await openAccountDb(acct); setScreen({ s: 'ready', acct }); }
-    catch (e) { setScreen({ s: 'error', msg: (e as Error).message || 'The database could not be opened.' }); }
-  };
+/** Opens the signed-in account's database before anything reads saved data. A guest (no name) reads what is
+ *  in this browser; so does a name from before accounts, until it sets up its account. */
+export default function LocalDbGate({ user, fallback, children }: { user: string | null; fallback: ReactNode; children: ReactNode }) {
+  const [screen, setScreen] = useState<Screen>(() => ({ s: opened === (user ?? '') ? 'ready' : 'loading' }));
 
   useEffect(() => {
     (async () => {
       if (!hasIndexedDb()) { setScreen({ s: 'error', msg: 'This browser has no local database (IndexedDB). Private windows in some browsers turn it off.' }); return; }
       try {
-        const acct = await getAccount(user);
-        if (!acct) { setScreen({ s: 'create' }); return; }
-        if (activeAccount()?.id !== acct.id) {
-          if (acct.hash) { setScreen({ s: 'unlock', acct }); return; }
-          await markSignedIn(acct);
+        const acct = user ? await getAccount(user) : null;
+        // nobody is signed in, yet an account's data is still in this browser: it is not a guest's to see
+        const locked = !user && hasAccountData();
+        if (!acct && !locked) { opened = user ?? ''; setScreen({ s: 'ready' }); return; }
+        const mine = !!acct && activeAccount()?.id === acct.id;
+        // locked, or no database yet: /account asks, then comes back here
+        if (!acct || !acct.db || (!mine && acct.hash)) {
+          const [, root, asset, tf] = window.location.pathname.split('/');
+          window.location.replace('/account' + (root === 'practice-trade' && asset ? `?asset=${asset}${tf ? `&tf=${tf}` : ''}` : ''));
+          return;
         }
-        await enter(acct);
+        if (!mine) await markSignedIn(acct);
+        await openAccountDb(acct);
+        opened = user ?? '';
+        setScreen({ s: 'ready' });
       } catch (e) { setScreen({ s: 'error', msg: (e as Error).message || 'The local database could not be read.' }); }
     })();
     // another tab signed out or switched account: this tab's data is no longer the signed-in account's
     const on = (e: StorageEvent) => { if (e.key === 'paptrade.active') window.location.reload(); };
     window.addEventListener('storage', on); return () => window.removeEventListener('storage', on);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  const leave = async () => { await signOutLocal(); endSession(); window.location.replace('/'); };
+  const leave = async () => { await signOutLocal(); endSession(); window.location.replace('/account'); };
 
   if (screen.s === 'ready') return <>{children}</>;
+  if (screen.s === 'loading') return <>{fallback}</>;
   return (
     <div className="dbgate">
-      {screen.s === 'loading' && <p className="dbg-wait">Opening your database…</p>}
       {screen.s === 'error' && (
         <Card title="Your database could not be opened" sub={screen.msg}>
           <div className="lactions"><button className="lghost" onClick={leave}>Sign out</button><button className="lgo" onClick={() => window.location.reload()}>Try again</button></div>
         </Card>
       )}
-      {screen.s === 'create' && <AccountFlow mode={{ kind: 'legacy', name: user }} onDone={a => enter(a)} />}
-      {screen.s === 'unlock' && <AccountFlow mode={{ kind: 'unlock', acct: screen.acct }} onDone={a => enter(a)} />}
-      {screen.s === 'setup' && <AccountFlow mode={{ kind: 'setup', acct: screen.acct }} onDone={a => enter(a)} />}
     </div>
   );
 }
@@ -97,8 +93,8 @@ export function DatabasePanel({ user, onClose }: { user: string; onClose: () => 
   };
   const pick = async (f: File | undefined) => { if (!f) return; try { setRestore(parseBackup(await f.text())); setErr(''); } catch (e) { setErr((e as Error).message); } };
   const doRestore = async () => { if (!restore) return; await importIntoOpenDb(restore); window.location.reload(); };
-  const signOut = async () => { await signOutLocal(); endSession(); window.location.replace('/'); };
-  const remove = async () => { const a = await getAccount(user); if (a) await deleteAccountAndDb(a); endSession(); window.location.replace('/'); };
+  const signOut = async () => { await signOutLocal(); endSession(); window.location.replace('/account'); };
+  const remove = async () => { const a = await getAccount(user); if (a) await deleteAccountAndDb(a); endSession(); window.location.replace('/account'); };
 
   return createPortal(
     <div className="lmodal" role="dialog" aria-modal="true" aria-labelledby="dbT" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>

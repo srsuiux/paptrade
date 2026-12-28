@@ -16,6 +16,7 @@ export interface Closed {
   total?: number;   // the last part of a trade closed in parts: the net result of the whole trade
 }
 
+// Holding, SpotOrder and Transfer belong to the removed Investment feature. Saved accounts still carry them.
 export interface Holding { qty: number; cost: number } // cost = total USD paid (incl. fees) for qty
 
 export interface SpotOrder { id: number; sym: string; side: 'buy' | 'sell'; qty: number; price: number; usd: number; fee: number; pnl?: number; ts: number }
@@ -25,7 +26,18 @@ export interface Transfer { id: number; dir: 'toInvest' | 'toFutures'; amount: n
 export type LogCat = 'trade' | 'order' | 'money' | 'alert' | 'system';
 export interface LogEntry { id: number; ts: number; cat: LogCat; text: string; details?: string; sym?: string }
 
+/** A yes/no call that the price ends above a target. It pays stake × 100 ÷ cents if right, nothing if wrong. */
+export interface Prediction {
+  id: number; sym: string; target: number; side: 'yes' | 'no';
+  cents: number; stake: number; opened: number; ends: number;
+  price?: number;   // the market price when the entry was made
+  sim?: { base: number; sig: number };   // made while the market was closed: settles on the simulated price (lib/simPrice)
+  // set when it settles; `void` means no price could be found for the end time, so the stake went back
+  result?: 'win' | 'loss' | 'push' | 'void'; final?: number; pnl?: number;
+}
+
 export interface Account {
+  predictions?: Prediction[];   // newest first; accounts saved before predictions have none
   wallet: number;               // futures wallet (realised balance)
   positions: Position[];
   history: Closed[];
@@ -33,7 +45,7 @@ export interface Account {
   trades: number;
   wins: number;
   deposits: number;             // total paper money added on top of the $100 start
-  invest: number;               // moved / investment cash balance
+  invest: number;               // unused: was the Investment cash balance
   holdings: Record<string, Holding>;
   orders: SpotOrder[];
   transfers: Transfer[];

@@ -93,7 +93,7 @@ const yahoo = (fs: FutSym): Provider => {
         prevClose = q.prev;
         onTick({ price: q.price, mark: q.price, size: 0, chg24: prevClose ? ((q.price - prevClose) / prevClose) * 100 : null, ts: Date.now() });
       };
-      return poll().then(() => { timer = setInterval(() => { poll().catch(() => {}); }, 4000); });
+      return poll().then(() => { timer = setInterval(() => { poll().catch(() => {}); }, 2000); });
     },
     close() { clearInterval(timer); timer = undefined; },
   };
@@ -101,6 +101,15 @@ const yahoo = (fs: FutSym): Provider => {
 
 /** Where a market's prices come from, best first. */
 const providersFor = (fs: FutSym) => (fs.yahoo ? [yahoo(fs)] : fs.deribit ? [deribit(fs), coinbase(fs)] : [coinbase(fs)]);
+
+/** The latest one-minute candles from the same source the chart would use, and whether that source runs late. */
+export async function minuteCandles(fs: FutSym): Promise<{ candles: Candle[]; delayed: boolean }> {
+  for (const p of providersFor(fs)) {
+    try { const candles = await p.history(TFS.find(t => t.sec === 60)!); if (candles.length > 1) return { candles, delayed: p.kind === 'delayed' }; }
+    catch { /* try the next source */ } finally { p.close(); }
+  }
+  throw new Error('No prices for this market');
+}
 
 /** Live prices, without candles, for markets with an open trade that are not on the chart: their stops, targets and
  *  liquidations must fire too. Uses the same sources as the chart, and never simulated prices. */

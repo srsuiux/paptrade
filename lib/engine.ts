@@ -23,8 +23,3 @@ export function autoLevels(side: Side, price: number, liq: number, slPct: number
   const d = dirOf(side), want = (price * slPct) / 100, cap = Math.abs(price - liq) * 0.85, slD = Math.min(want, cap);
   return { sl: price - d * slD, tp: price + d * slD * rr, capped: want > cap };
 }
-
-/** Investment holdings valued at the given spot prices. */
-export function holdingsValue(a: Account, spot: Record<string, number>) {
-  return Object.entries(a.holdings).reduce((s, [sym, h]) => s + h.qty * (spot[sym] ?? h.cost / h.qty), 0);
-}

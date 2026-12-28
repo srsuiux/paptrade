@@ -1,7 +1,7 @@
 // Addresses. Each asset and timeframe has its own, /practice-trade/btc/15m, so it survives a reload and can be shared.
 // A chart in its own tab adds ?tab=1; settings, drawings, alerts, the account and the candles are
 // already shared through this browser's storage.
-import { FUT_SYMS, TFS, type FutSym, type Tf } from './config';
+import { FUT_SYMS, TFS, tradable, type FutSym, type Tf } from './config';
 
 /** How much is on screen: the number of candles, and the last one's time when scrolled back. */
 export interface ChartView { bars: number; end: number | null }
@@ -23,6 +23,9 @@ export function assetUrl(sym: string, tf?: string, tab = false, view?: ChartView
   if (view) { q.set('bars', String(view.bars)); if (view.end != null) q.set('end', String(view.end)); }
   return `/practice-trade/${sym.toLowerCase()}${tf ? `/${tf.toLowerCase()}` : ''}${q.size ? `?${q}` : ''}`;
 }
+
+/** Where a market's row leads: its chart if it can be traded, otherwise a prediction on it. */
+export const marketHref = (f: FutSym) => (tradable(f) ? assetUrl(f.sym) : `/predict?sym=${encodeURIComponent(f.sym)}`);
 
 export function readAddress(pathname: string, search: string): Address {
   const q = new URLSearchParams(search);

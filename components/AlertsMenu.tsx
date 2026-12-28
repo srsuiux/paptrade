@@ -69,7 +69,7 @@ export default function AlertsMenu({ feed, draw, store }: { feed: MarketFeed; dr
             <input type="range" min={0.1} max={1} step={0.05} value={snd.vol} onChange={e => upd({ vol: +e.target.value })} disabled={!snd.on} aria-label="Volume" />
             <button className="mini" disabled={!snd.on} onClick={() => playSound(snd.kind, snd.vol)}>Test</button>
           </div>
-          <small className="amuted">Alerts fire while this page is open. Alerts on other markets are checked every 10 seconds.</small>
+          <small className="amuted">Alerts fire while this page is open. Alerts on other markets are checked as their prices arrive.</small>
         </div>
       </div>}
     </div>

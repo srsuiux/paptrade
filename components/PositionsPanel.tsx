@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { futOf } from '@/lib/config';
 import { upnl } from '@/lib/engine';
 import { fmt, sgn, stamp, usd } from '@/lib/format';
+import { exportLogCsv } from '@/lib/logCsv';
 import type { MarketFeed } from '@/lib/market';
 import type { AccountStore } from '@/lib/store';
 import type { Account, LogCat } from '@/lib/types';
@@ -21,11 +22,6 @@ export default function PositionsPanel({ store, feed, acct, onFocus }: { store: 
   const tabCls = (t: Tab) => 'tab' + (open && tab === t ? ' on' : '');
   const [cat, setCat] = useState<'all' | LogCat>('all');
   const logs = cat === 'all' ? acct.log : acct.log.filter(l => l.cat === cat);
-  const exportCsv = () => {
-    const q = (x: string) => '"' + x.replace(/"/g, '""') + '"';
-    const rows = ['time,type,symbol,action,details', ...acct.log.map(l => [new Date(l.ts).toISOString(), l.cat, l.sym ?? '', q(l.text), q(l.details ?? '')].join(','))];
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' })); a.download = 'trade-log.csv'; a.click();
-  };
   const ps = acct.positions;
   const lastOf = (sym: string) => (sym === feed.fs.sym ? feed.mkt.price : store.last[sym]);
   const openPnl = ps.reduce((s, p) => { const l = lastOf(p.sym); return s + (l != null ? upnl(p, l) : 0); }, 0);
@@ -39,7 +35,7 @@ export default function PositionsPanel({ store, feed, acct, onFocus }: { store: 
         {!open && ps.length > 0 && <span className={'openpnl ' + (openPnl >= 0 ? 'up' : 'dn')}>Open P&amp;L {sgn(openPnl)}</span>}
         {open && tab === 'log' && <>
           <div className="seg">{(['all', 'trade', 'order', 'money', 'alert'] as const).map(c => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c === 'all' ? 'All' : c[0].toUpperCase() + c.slice(1)}</button>)}</div>
-          <button className="mini" disabled={!acct.log.length} onClick={exportCsv}>Export CSV</button>
+          <button className="mini" disabled={!acct.log.length} onClick={() => exportLogCsv(acct.log)}>Export CSV</button>
         </>}
         {ps.length > 0 && !(open && tab === 'log') && <button className="mini" onClick={() => store.closeAll()}>Close all</button>}
         <button className="mini" aria-expanded={open} title={open ? 'Collapse panel' : 'Expand panel'} aria-label={open ? 'Collapse panel' : 'Expand panel'} onClick={() => show(!open)}>{open ? '▾' : '▴'}</button>

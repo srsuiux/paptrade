@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { futOf, FUT_SYMS, TFS } from '@/lib/config';
+import { futOf, FUT_SYMS, tradable, TFS } from '@/lib/config';
 import { fmt, stamp } from '@/lib/format';
 import { score, SOURCES, toCsv, watch, type Call, type Source } from '@/lib/watch';
 
@@ -40,7 +40,7 @@ export default function Watch({ coin }: { coin: string }) {
         <span className="muted">{s.startedAt ? `Since ${stamp(s.startedAt)}` : 'Not started'}{watch.note ? ` · ${watch.note}` : watch.lastRun && s.active ? ` · checked ${new Date(watch.lastRun).toLocaleTimeString()}` : ''}</span>
       </div>
       <div className="wbar">
-        <span className="muted">Coins</span><div className="seg">{FUT_SYMS.map(f => <button key={f.sym} className={s.coins.includes(f.sym) ? 'on' : ''} aria-pressed={s.coins.includes(f.sym)} onClick={() => watch.toggle('coins', f.sym)}>{f.sym}</button>)}</div>
+        <span className="muted">Coins</span><div className="seg">{FUT_SYMS.filter(f => s.coins.includes(f.sym) || (!f.extra && tradable(f))).map(f => <button key={f.sym} className={s.coins.includes(f.sym) ? 'on' : ''} aria-pressed={s.coins.includes(f.sym)} onClick={() => watch.toggle('coins', f.sym)}>{f.sym}</button>)}</div>
         <span className="muted">Timeframes</span><div className="seg">{TFS.map(t => <button key={t.k} className={s.tfs.includes(t.k) ? 'on' : ''} aria-pressed={s.tfs.includes(t.k)} onClick={() => watch.toggle('tfs', t.k)}>{t.k}</button>)}</div>
       </div>
       {watch.error && <div className="note dn">{watch.error}</div>}
