@@ -662,8 +662,8 @@ select,select.tbsel,#propsbar select,.irow select,.trow select,#controls select,
 .lhow li{padding:24px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
 .lhow h3{margin:12px 0 6px;font-size:18px}
 .lhow p{margin:0;font-size:14px;line-height:1.55;color:var(--muted)}
-.num{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;font-weight:700;color:var(--bg);background:var(--accent)}
-:root[data-theme='light'] .num{color:#fff}
+#landing .num{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;font-weight:700;color:var(--bg);background:var(--accent)}
+:root[data-theme='light'] #landing .num{color:#fff}
 
 .lfinal{max-width:1032px;margin:110px auto 0;padding:56px 24px;text-align:center;border:1px solid var(--line);border-radius:24px;
   background:radial-gradient(600px 260px at 50% 0,color-mix(in srgb,var(--accent) 18%,transparent),transparent 70%),var(--panel)}
@@ -1530,3 +1530,75 @@ a.avatar{text-decoration:none}
 .dash .heatbox:hover{outline:2px solid var(--text);outline-offset:-2px}
 .heatbox b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 .heatbox span{font-size:11px;font-weight:600}
+
+/* /jc: the chart on its own */
+.chartsrc{min-width:0;max-width:340px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:12px}
+.chartsrc.dn{color:var(--dn)}
+/* there the settings panel sits beside the chart, so changes can be seen as they are made */
+#app.solo #body #controls{position:static;width:var(--controls-w,272px);flex:none;box-shadow:none}
+#app.solo.nopanel #body #controls{display:none}
+@media (max-width:700px){#app.solo #body #controls{position:absolute;width:min(272px,92vw)}}
+.symbtn{display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 14px;max-width:260px;overflow:hidden}
+.symbtn b{font-size:14px}.symbtn span{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.chip{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:11.5px;white-space:nowrap}
+.chartcol{position:relative;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+#chartRow .chartcol>#chartBox{flex:1;min-height:0}
+.chartcol>.replay{flex:1;min-height:0;display:flex;flex-direction:column}
+.studychips{display:flex;gap:6px;overflow-x:auto;padding:4px 8px;border-bottom:1px solid var(--line);flex:none}
+.rangebar{flex:none;display:flex;align-items:center;gap:12px;padding:4px 10px;border-top:1px solid var(--line);background:var(--panel);overflow-x:auto;white-space:nowrap}
+.rangebar .seg button,.rangebar .ghost{padding:3px 8px;font-size:12px}
+.clock{color:var(--muted);font-size:12px}
+.solo #toast{z-index:70}   /* over an open list, so its messages are seen */
+.pickwrap{position:fixed;inset:0;z-index:60;background:var(--scrim);display:flex;justify-content:center;align-items:flex-start;padding:10vh 16px}
+.pick{width:min(520px,100%);max-height:76vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 60px var(--shadow);overflow:hidden}
+.pickhead{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;font-size:15px}
+.pick>input{margin:0 16px 8px;padding:9px 12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;outline:none}
+.picklist{overflow-y:auto;min-height:0;padding:0 8px 8px}
+.pickrow{display:flex;align-items:center;gap:2px;border-radius:8px}
+.pickrow:hover{background:var(--panel2)}
+.pickit{flex:1;min-width:0;display:flex;align-items:baseline;gap:12px;text-align:left;background:transparent;border:0;padding:8px}
+.pickit span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px}
+.pickit em{font-style:normal;font-size:12px;white-space:nowrap}.pickit i{width:12px;font-style:normal;color:var(--up)}
+.star{background:transparent;border:0;padding:6px 8px;color:var(--muted)}.star.on{color:#e0b84a}
+.alertadd{display:flex;align-items:center;gap:8px;padding:0 16px 10px}
+.alertadd input{flex:1;min-width:0;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:8px;outline:none}
+.picklist p{color:var(--muted);text-align:center}
+.pickfoot{padding:8px 16px;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px}
+.quote{display:flex;align-items:baseline;gap:7px;white-space:nowrap;min-width:128px}
+.quote b{font-size:15px}.quote .muted{color:var(--muted)}
+/* one row: name, market, timeframe, tools, then the icons at the end */
+.solo #top{height:52px;gap:4px;padding:0 12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.solo #top>*{flex:none}.solo #top>.grow2{flex:1}
+.jcname{font-size:14px;letter-spacing:-.01em;margin-right:2px}
+.jcsep{width:1px;height:22px;background:var(--line);margin:0 3px}
+.solo #top .seg{gap:0}.solo #top .seg button{padding:5px 7px;font-size:12.5px}
+.nbtn,.nicon{display:flex;align-items:center;gap:6px;background:transparent;border:0;border-radius:8px;padding:7px;color:var(--text);white-space:nowrap}
+.nbtn:hover,.nicon:hover{background:var(--panel2)}
+.nbtn.act,.nicon.act{background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line)}
+.nbtn:disabled{opacity:.4;cursor:default}
+.nbtn i{font-style:normal;font-size:11px;color:var(--muted)}
+.nicon{padding:7px;color:var(--muted)}
+.solo #top select.tbsel{max-width:118px}
+@media (max-width:1420px){.nbtn>span{display:none}}
+@media (max-width:1200px){.jcname,.jcname+.jcsep{display:none}}
+.presets{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+span.chip{display:flex;align-items:center;gap:6px}
+.chip button{background:transparent;border:0;padding:0;white-space:nowrap}.chip button:disabled{cursor:default;opacity:1;color:inherit}
+.chip input{width:52px;padding:1px 4px;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+.botpanel{position:absolute;top:8px;right:84px;bottom:30px;z-index:7;width:min(340px,calc(100% - 96px));display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px var(--shadow)}
+.botbody{overflow-y:auto;min-height:0;padding:0 16px 14px}
+.botbody h4{margin:16px 0 6px;font-size:12.5px}
+.botsplit{display:flex;height:10px;border-radius:999px;overflow:hidden;gap:2px}
+.botsplit i.l{background:var(--up)}.botsplit i.s{background:var(--dn)}
+.botpct{display:flex;justify-content:space-between;font-size:20px;margin:6px 0 8px}
+.botvotes{width:100%;border-collapse:collapse;font-size:12px}
+.botvotes th{text-align:left;color:var(--muted);font-weight:500}.botvotes td,.botvotes th{padding:3px 0;border-bottom:1px solid var(--line)}
+.botvotes td+td,.botvotes th+th{text-align:right;width:52px}
+.jctrade{position:relative;flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:7px 12px;border-top:1px solid var(--line);background:var(--panel);font-size:12.5px}
+.jctrade label{display:flex;align-items:center;gap:5px;color:var(--muted)}
+.jctrade input{width:76px;padding:4px 6px;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--text)}
+.jcbal{display:flex;align-items:center;gap:6px}.jcbal b{font-size:15px}.jcbal small{color:var(--muted)}
+.jcbuy{border:0;border-radius:8px;padding:6px 16px;font-weight:600;color:#fff}.jcbuy.l{background:var(--up)}.jcbuy.s{background:var(--dn)}.jcbuy:disabled{opacity:.45;cursor:default}
+.jcinfo{flex:1;min-width:0;color:var(--muted);font-size:11.5px}
+.jclist{position:absolute;right:8px;bottom:calc(100% + 6px);z-index:9;width:min(620px,calc(100% - 16px));max-height:320px;overflow:auto;padding:0 14px 12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px var(--shadow)}
+.jclist table{width:100%;border-collapse:collapse}.jclist td{padding:4px 6px 4px 0;border-bottom:1px solid var(--line)}.jclist h4{margin:12px 0 6px}.jclist p{color:var(--muted)}
