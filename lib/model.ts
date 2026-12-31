@@ -123,8 +123,8 @@ export function summarise(rs: number[]): Result {
   return { trades: n, winPct: n ? (rs.filter(r => r > 0).length / n) * 100 : 0, avgR: avg, totalR: total, low: avg - 1.96 * se, high: avg + 1.96 * se };
 }
 
-export function train(cs: Candle[]): Model {
-  const { x, atr } = features(cs), samples: Sample[] = [];
+export function train(cs: Candle[], inputs: typeof features = features): Model {   // other inputs, same fit and same test
+  const { x, atr } = inputs(cs), samples: Sample[] = [];
   for (let i = 0; i + HOLD < cs.length - 1; i++) {   // the last candle is still forming
     const v = x[i]; if (v) samples.push({ i, x: v, long: outcome(cs, atr[i]!, i, 1), short: outcome(cs, atr[i]!, i, -1) });
   }
