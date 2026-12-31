@@ -15,13 +15,13 @@ const SPEEDS = [1, 2, 5, 10];   // candles per second
 interface Props {
   feed: ReplayFeed; book: ReplayBook; draw: DrawStore; settings: ChartSettings; setSettings: (p: Partial<ChartSettings>) => void; theme: Theme;
   leverage: number; setLev: (n: number) => void; margin: string; setMargin: (s: string) => void;
-  chartRef: MutableRefObject<ChartHandle | null>; onExit: () => void;
+  chartRef: MutableRefObject<ChartHandle | null>; onExit: () => void; studies?: string[]; studyParams?: Record<string, number[]>;
 }
 
 /** A time in the form a datetime-local box wants. */
 const local = (t: number) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
-export default function Replay({ feed, book, draw, settings, setSettings, theme, leverage, setLev, margin, setMargin, chartRef, onExit }: Props) {
+export default function Replay({ feed, book, draw, settings, setSettings, theme, leverage, setLev, margin, setMargin, chartRef, onExit, studies, studyParams }: Props) {
   useFeed(feed);
   useSyncExternalStore(book.subscribe, book.getVersion, () => 0);
   const [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(2);
@@ -97,7 +97,7 @@ export default function Replay({ feed, book, draw, settings, setSettings, theme,
         <button onClick={onExit}>Exit replay</button>
       </div>
       <Chart ref={chartRef} feed={feed} store={book} draw={draw} positions={book.positions} history={book.closed} settings={replaySettings} setSettings={setSettings} theme={theme}
-        leverage={leverage} setLev={setLev} margin={margin} setMargin={setMargin} onInstant={trade} resetKey={`replay|${start}`} compact>
+        leverage={leverage} setLev={setLev} margin={margin} setMargin={setMargin} onInstant={trade} resetKey={`replay|${start}`} studies={studies} studyParams={studyParams} compact>
         <PropsBar draw={draw} onTrade={side => trade(side)} />
       </Chart>
     </div>
