@@ -172,7 +172,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       const r = box.getBoundingClientRect();
       S.DPR = window.devicePixelRatio || 1; S.W = Math.floor(r.width); S.H = Math.floor(r.height);
       cv.width = S.W * S.DPR; cv.height = S.H * S.DPR; cv.style.width = S.W + 'px'; cv.style.height = S.H + 'px';
-      invalidate();
+      draw_();   // sizing wipes the canvas: redraw now, or a blank frame gets painted
     }
     const ro = new ResizeObserver(resize); ro.observe(box);
 
@@ -748,7 +748,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       // price axis: drag to scale
       if (x > L.pw && y < L.avail) { S.axis = { y0: y, lo: L.lo, hi: L.hi }; S.manual = { lo: L.lo, hi: L.hi }; if (P.current.settings.autoScale) P.current.setSettings({ autoScale: false }); S.view.follow = false; return; }
       const tool = draw.tool;
-      if (tool === 'alert') { if (y < L.hp) { const px = L.priceAt(y), cur = feed.mkt.price ?? feed.candles[L.n - 1].c; draw.addAlert(feed.fs.sym, Number(px.toFixed(feed.fs.dec)), cur); store.note('alert', `Alert set · ${feed.fs.sym} at ${fmt(px, feed.fs.dec)}`, `Fires when price crosses ${fmt(px, feed.fs.dec)} (now ${fmt(cur, feed.fs.dec)})`, feed.fs.sym); if (!draw.stay) draw.setTool('cursor'); } return; }
+      if (tool === 'alert') { if (y < L.hp) { const px = L.priceAt(y), cur = feed.mkt.price ?? feed.candles[L.n - 1].c; draw.addAlert(feed.fs.sym, Number(px.toFixed(feed.fs.dec)), cur); P.current.store.note('alert', `Alert set · ${feed.fs.sym} at ${fmt(px, feed.fs.dec)}`, `Fires when price crosses ${fmt(px, feed.fs.dec)} (now ${fmt(cur, feed.fs.dec)})`, feed.fs.sym); if (!draw.stay) draw.setTool('cursor'); } return; }
       if (tool === 'measure') { const i = idxAt(x), p = L.priceAt(y); S.measure = { i0: i, p0: p, i1: i, p1: p, live: true }; invalidate(); return; }
       if (tool !== 'cursor') {
         if (y > L.hp) return;
@@ -785,8 +785,8 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         S.lineDrag = null;
         if (p && v != null && v !== p[ld.k]) {
           const gap = (v - (feed.mkt.price ?? p.entry)) * dirOf(p.side);
-          if (ld.k === 'tp' ? gap <= 0 : gap >= 0) store.toast(`Price has already passed that ${ld.k.toUpperCase()} level`, 'bad');
-          else { store.setLevel(p.id, ld.k, v); store.toast(`${ld.k.toUpperCase()} set at ${fmt(v, feed.fs.dec)}`, 'good'); }
+          if (ld.k === 'tp' ? gap <= 0 : gap >= 0) P.current.store.toast(`Price has already passed that ${ld.k.toUpperCase()} level`, 'bad');
+          else { P.current.store.setLevel(p.id, ld.k, v); P.current.store.toast(`${ld.k.toUpperCase()} set at ${fmt(v, feed.fs.dec)}`, 'good'); }
         }
       }
       if (S.measure) { S.measure.live = false; if (draw.tool === 'measure' && !draw.stay) draw.setTool('cursor'); }
@@ -875,7 +875,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       cv.removeEventListener('pointercancel', onUp); cv.removeEventListener('pointerleave', onLeave); cv.removeEventListener('wheel', onWheel); cv.removeEventListener('dblclick', onDbl); cv.removeEventListener('contextmenu', onMenu);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [feed, store, draw]);
+  }, [feed, draw]);   // store is read through P: a parent may pass a new object on every render
 
   /* ---- HUD cards (React) ---- */
   const price = feed.mkt.price, dec = feed.fs.dec;
