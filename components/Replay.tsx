@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Mu
 import { ReplayBook, ReplayFeed, WARMUP } from '@/lib/replay';
 import type { DrawStore } from '@/lib/drawStore';
 import type { ChartSettings } from '@/lib/settings';
-import type { Theme } from '@/lib/theme';
+import type { Palette, Theme } from '@/lib/theme';
 import { RRS, SLS } from '@/lib/config';
 import { fmt, sgn } from '@/lib/format';
 import { useFeed } from '@/lib/hooks';
@@ -13,7 +13,7 @@ import PropsBar from './PropsBar';
 const SPEEDS = [1, 2, 5, 10];   // candles per second
 
 interface Props {
-  feed: ReplayFeed; book: ReplayBook; draw: DrawStore; settings: ChartSettings; setSettings: (p: Partial<ChartSettings>) => void; theme: Theme;
+  feed: ReplayFeed; book: ReplayBook; draw: DrawStore; settings: ChartSettings; setSettings: (p: Partial<ChartSettings>) => void; theme: Theme; palette?: Palette;
   leverage: number; setLev: (n: number) => void; margin: string; setMargin: (s: string) => void;
   chartRef: MutableRefObject<ChartHandle | null>; onExit: () => void; studies?: string[]; studyParams?: Record<string, number[]>;
 }
@@ -21,7 +21,7 @@ interface Props {
 /** A time in the form a datetime-local box wants. */
 const local = (t: number) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
-export default function Replay({ feed, book, draw, settings, setSettings, theme, leverage, setLev, margin, setMargin, chartRef, onExit, studies, studyParams }: Props) {
+export default function Replay({ feed, book, draw, settings, setSettings, theme, palette, leverage, setLev, margin, setMargin, chartRef, onExit, studies, studyParams }: Props) {
   useFeed(feed);
   useSyncExternalStore(book.subscribe, book.getVersion, () => 0);
   const [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(2);
@@ -96,7 +96,7 @@ export default function Replay({ feed, book, draw, settings, setSettings, theme,
         </span>
         <button onClick={onExit}>Exit replay</button>
       </div>
-      <Chart ref={chartRef} feed={feed} store={book} draw={draw} positions={book.positions} history={book.closed} settings={replaySettings} setSettings={setSettings} theme={theme}
+      <Chart ref={chartRef} feed={feed} store={book} draw={draw} positions={book.positions} history={book.closed} settings={replaySettings} setSettings={setSettings} theme={theme} palette={palette}
         leverage={leverage} setLev={setLev} margin={margin} setMargin={setMargin} onInstant={trade} resetKey={`replay|${start}`} studies={studies} studyParams={studyParams} compact>
         <PropsBar draw={draw} onTrade={side => trade(side)} />
       </Chart>

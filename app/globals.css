@@ -1535,11 +1535,8 @@ a.avatar{text-decoration:none}
 .chartsrc{min-width:0;max-width:340px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:12px}
 .chartsrc.dn{color:var(--dn)}
 /* there the settings panel sits beside the chart, so changes can be seen as they are made */
-#app.solo #body #controls{position:static;width:var(--controls-w,272px);flex:none;box-shadow:none}
-#app.solo.nopanel #body #controls{display:none}
-@media (max-width:700px){#app.solo #body #controls{position:absolute;width:min(272px,92vw)}}
-.symbtn{display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 14px;max-width:260px;overflow:hidden}
-.symbtn b{font-size:14px}.symbtn span{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.symbtn{display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 14px;max-width:340px;overflow:hidden}
+.symbtn b{font-size:14px}.symbtn small{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.symbtn span{color:var(--muted);font-size:12px}
 .chip{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:11.5px;white-space:nowrap}
 .chartcol{position:relative;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 #chartRow .chartcol>#chartBox{flex:1;min-height:0}
@@ -1569,9 +1566,7 @@ a.avatar{text-decoration:none}
 /* one row: name, market, timeframe, tools, then the icons at the end */
 .solo #top{height:52px;gap:4px;padding:0 12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .solo #top>*{flex:none}.solo #top>.grow2{flex:1}
-.jcname{font-size:14px;letter-spacing:-.01em;margin-right:2px}
 .jcsep{width:1px;height:22px;background:var(--line);margin:0 3px}
-.solo #top .seg{gap:0}.solo #top .seg button{padding:5px 7px;font-size:12.5px}
 .nbtn,.nicon{display:flex;align-items:center;gap:6px;background:transparent;border:0;border-radius:8px;padding:7px;color:var(--text);white-space:nowrap}
 .nbtn:hover,.nicon:hover{background:var(--panel2)}
 .nbtn.act,.nicon.act{background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line)}
@@ -1580,7 +1575,6 @@ a.avatar{text-decoration:none}
 .nicon{padding:7px;color:var(--muted)}
 .solo #top select.tbsel{max-width:118px}
 @media (max-width:1420px){.nbtn>span{display:none}}
-@media (max-width:1200px){.jcname,.jcname+.jcsep{display:none}}
 .presets{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 span.chip{display:flex;align-items:center;gap:6px}
 .chip button{background:transparent;border:0;padding:0;white-space:nowrap}.chip button:disabled{cursor:default;opacity:1;color:inherit}
@@ -1588,9 +1582,6 @@ span.chip{display:flex;align-items:center;gap:6px}
 .botpanel{position:absolute;top:8px;right:84px;bottom:30px;z-index:7;width:min(340px,calc(100% - 96px));display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px var(--shadow)}
 .botbody{overflow-y:auto;min-height:0;padding:0 16px 14px}
 .botbody h4{margin:16px 0 6px;font-size:12.5px}
-.botsplit{display:flex;height:10px;border-radius:999px;overflow:hidden;gap:2px}
-.botsplit i.l{background:var(--up)}.botsplit i.s{background:var(--dn)}
-.botpct{display:flex;justify-content:space-between;font-size:20px;margin:6px 0 8px}
 .botvotes{width:100%;border-collapse:collapse;font-size:12px}
 .botvotes th{text-align:left;color:var(--muted);font-weight:500}.botvotes td,.botvotes th{padding:3px 0;border-bottom:1px solid var(--line)}
 .botvotes td+td,.botvotes th+th{text-align:right;width:52px}
@@ -1602,3 +1593,12 @@ span.chip{display:flex;align-items:center;gap:6px}
 .jcinfo{flex:1;min-width:0;color:var(--muted);font-size:11.5px}
 .jclist{position:absolute;right:8px;bottom:calc(100% + 6px);z-index:9;width:min(620px,calc(100% - 16px));max-height:320px;overflow:auto;padding:0 14px 12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px var(--shadow)}
 .jclist table{width:100%;border-collapse:collapse}.jclist td{padding:4px 6px 4px 0;border-bottom:1px solid var(--line)}.jclist h4{margin:12px 0 6px}.jclist p{color:var(--muted)}
+
+/* /jc colour themes: a light scrim, so the chart behind shows the preview */
+.themewrap{background:rgba(0,0,0,.18)}
+.themewrap .pick{width:min(360px,100%)}
+.themeit{display:flex;align-items:center;gap:12px;width:100%;padding:7px 8px;background:transparent;border:0;border-radius:8px;text-align:left}
+.themeit.on{background:var(--panel2)}
+.themeit b{flex:1;font-weight:500}.themeit small{color:var(--muted)}
+.themeit .sw{display:flex;gap:3px;align-items:flex-end;justify-content:center;width:38px;height:24px;padding:4px;border:1px solid var(--line);border-radius:6px}
+.themeit .sw i{width:5px;border-radius:1px;height:14px}.themeit .sw i:nth-child(2){height:9px}.themeit .sw i:nth-child(3){height:11px}

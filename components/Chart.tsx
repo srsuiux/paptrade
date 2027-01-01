@@ -1,8 +1,9 @@
 'use client';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import BellIcon, { BELL_PATH } from './BellIcon';
 import { clamp, fmt, MON, pad2, sgn } from '@/lib/format';
 import { computeAll, heikinAshi, srLevels, volumeProfile, type IndSet } from '@/lib/indicators';
-import { CANVAS, type Theme } from '@/lib/theme';
+import { CANVAS, type Palette, type Theme } from '@/lib/theme';
 import { dirOf, upnl } from '@/lib/engine';
 import { useFeed } from '@/lib/hooks';
 import { hitDrawing, moveHandle, newDrawing, renderDrawing, toolOf, translate, type DCtx, type Drawing, type DrawType, type Pt } from '@/lib/drawings';
@@ -24,7 +25,7 @@ export interface ChartHandle { focus(id: number): void; center(): void; reset():
 interface Props {
   feed: MarketFeed; store: Pick<AccountStore, 'toast' | 'note' | 'setLevel' | 'close'> & Partial<Pick<AccountStore, 'closePart' | 'setTpPct'>>; draw: DrawStore; positions: Position[]; history: Closed[];
   settings: ChartSettings; setSettings: (p: Partial<ChartSettings>) => void; leverage: number; setLev: (n: number) => void; margin: string; setMargin: (s: string) => void;
-  onInstant: (side: Side) => void; resetKey: string; theme: Theme; children?: ReactNode;
+  onInstant: (side: Side) => void; resetKey: string; theme: Theme; palette?: Palette; children?: ReactNode;
   compact?: boolean;   // a cell of the 2x2 grid: no quick Long/Short bar
   active?: boolean;    // only the active chart answers keyboard shortcuts (default true)
   studies?: string[];              // extra indicators, from lib/studies
@@ -99,7 +100,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
     snapshot() {
       const cv = cvRef.current; if (!cv) return;
       const out = document.createElement('canvas'); out.width = cv.width; out.height = cv.height;   // add the theme background
-      const o = out.getContext('2d')!; o.fillStyle = CANVAS[P.current.theme].bg; o.fillRect(0, 0, out.width, out.height); o.drawImage(cv, 0, 0);
+      const o = out.getContext('2d')!; o.fillStyle = (P.current.palette ?? CANVAS[P.current.theme]).bg; o.fillRect(0, 0, out.width, out.height); o.drawImage(cv, 0, 0);
       out.toBlob(b => { if (b) download(b, 'png'); });
     },
     exportCsv() {
@@ -150,7 +151,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
 
   useEffect(() => { S.focusId = null; S.view.follow = false; S.view.offset = 0; if (S.view.visible > 400) S.view.visible = 120; S.measure = null; S.sr = null; S.key = ''; S.manual = null; S.creating = null; setMenu(null); setInside(null); invalidateRef.current(); }, [props.resetKey, S]);
   useEffect(() => { invalidateRef.current(); }, [inside]);
-  useEffect(() => { invalidateRef.current(); }, [props.positions, props.history, props.settings, props.leverage, props.theme, props.studies, props.studyParams, props.compare]);
+  useEffect(() => { invalidateRef.current(); }, [props.positions, props.history, props.settings, props.leverage, props.theme, props.palette, props.studies, props.studyParams, props.compare]);
   useEffect(() => props.compare?.onTickEvent(() => invalidateRef.current()), [props.compare]);
   useEffect(() => { if (props.settings.autoScale) S.manual = null; }, [props.settings.autoScale, S]);
 
@@ -192,7 +193,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       const { W, H, DPR, view } = S, candles = feed.candles, st = P.current.settings, tf = feed.tf, fs = feed.fs, dec = fs.dec, ms = tf.sec * 1000;
       if (!W || !H) return;
       const f = (v: number | null | undefined, d = dec) => fmt(v, d);
-      const C = CANVAS[P.current.theme];
+      const C = P.current.palette ?? CANVAS[P.current.theme];
       g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H); g.textBaseline = 'middle';
       const n = candles.length;
       if (n < 2) { g.fillStyle = C.muted; g.font = '13px ' + FONT; g.textAlign = 'center'; g.fillText('Loading market data…', W / 2, H / 2); legend.innerHTML = ''; return; }
@@ -278,6 +279,12 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       const tag = (text: string, x: number, y: number, bg: string, align: 'left' | 'right' = 'right', fg = '#fff') => {
         g.font = '11px ' + FONT; const w = g.measureText(text).width + 10, x0 = align === 'right' ? x - w : x;
         box2(x0, y - 8, w, 16, bg); g.fillStyle = fg; g.textAlign = 'left'; g.fillText(text, x0 + 5, y + 0.5);
+      };
+      /** A price alert's label: the bell, then the price. */
+      const bellTag = (text: string, x: number, y: number) => {
+        g.font = '11px ' + FONT; const w = g.measureText(text).width + 24, x0 = x - w;
+        box2(x0, y - 8, w, 16, '#6b5a12'); g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(text, x0 + 19, y + 0.5);
+        g.save(); g.translate(x0 + 5, y - 6); g.scale(0.5, 0.5); g.fill(new Path2D(BELL_PATH)); g.restore();
       };
       const axisTag = (text: string, y: number, bg: string) => { box2(W - AX + 1, y - 9, AX - 2, 18, bg, 2); g.fillStyle = '#fff'; g.font = '11.5px ' + FONT; g.textAlign = 'left'; g.fillText(text, W - AX + 6, y + 0.5); };
       const path = (arr: Arr | number[], XX: (i: number) => number, YY: (v: number) => number, a: number, b: number) => {
@@ -560,7 +567,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       if (st.overlay.alerts) for (const a of draw.alerts.filter(x => x.sym === fs.sym)) {
         const y = Y(a.price); if (y < 4 || y > hp - 4) continue;
         g.setLineDash([2, 4]); g.strokeStyle = C.ema1; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.setLineDash([]);
-        tag('🔔 ' + f(a.price), pw - 8, y, '#6b5a12'); axisTag(f(a.price), y, '#6b5a12');
+        bellTag(f(a.price), pw - 8, y); axisTag(f(a.price), y, '#6b5a12');
       }
 
       // open positions: risk/reward zones, entry, TP, SL, liquidation
@@ -904,7 +911,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       {menu && <div className="ctxmenu" style={{ left: Math.max(4, Math.min(menu.x, menu.w - 220)), top: Math.max(4, Math.min(menu.y, menu.h - 310)) }} onContextMenu={e => e.preventDefault()}>
         {INSIDE_TFS.includes(feed.tf.k) && feed.mode === 'live' && <button onClick={pick(() => { const c = feed.candles[candleAt(menu.pt.t)]; if (c) setInside(c.t); })}><span>🔍 Look inside this candle</span></button>}
         {menu.alert && <button onClick={pick(() => deleteAlert(menu.alert!.id, menu.alert!.price))}><span>🗑 Delete alert at</span><b>{fmt(menu.alert.price, dec)}</b></button>}
-        <button onClick={pick(alertHere)}><span>🔔 Alert at</span><b>{fmt(menu.price, dec)}</b></button>
+        <button onClick={pick(alertHere)}><span><BellIcon size={13} /> Alert at</span><b>{fmt(menu.price, dec)}</b></button>
         <button onClick={pick(() => addAt('hline'))}><span>Horizontal line here</span></button>
         <button onClick={pick(() => addAt('longpos'))}><span>Plan a long from here</span></button>
         <button onClick={pick(() => addAt('shortpos'))}><span>Plan a short from here</span></button>
@@ -915,7 +922,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         {props.onSettings && <button onClick={pick(props.onSettings)}><span>Settings…</span></button>}
       </div>}
       {alertPop && <div className="ctxmenu" style={{ left: Math.max(4, Math.min(alertPop.x + 8, alertPop.w - 230)), top: Math.max(4, Math.min(alertPop.y + 8, alertPop.h - 110)) }} role="dialog" aria-label="Price alert">
-        <div className="alpop"><span>🔔 Alert</span><b>{fmt(alertPop.price, dec)}</b></div>
+        <div className="alpop"><span><BellIcon size={13} /> Alert</span><b>{fmt(alertPop.price, dec)}</b></div>
         <button onClick={() => { deleteAlert(alertPop.id, alertPop.price); setAlertPop(null); }}><span>🗑 Delete alert</span></button>
         <button onClick={() => setAlertPop(null)}><span>Keep it</span></button>
       </div>}

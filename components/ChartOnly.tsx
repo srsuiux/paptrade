@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Bot, Camera, GitCompareArrows, History, Maximize, Moon, Settings, SquareFunction, Sun } from 'lucide-react';
+import { Bot, Camera, GitCompareArrows, History, Maximize, Palette, Settings, SquareFunction } from 'lucide-react';
+import BellIcon from './BellIcon';
 import BotPanel from './BotPanel';
 import Chart, { type ChartHandle } from './Chart';
 import ControlsPanel from './ControlsPanel';
@@ -9,6 +10,8 @@ import JcIcon from './JcIcon';
 import JcTrade, { useJcWallet } from './JcTrade';
 import PropsBar from './PropsBar';
 import Replay from './Replay';
+import ThemePicker from './ThemePicker';
+import { themeOf } from '@/lib/chartThemes';
 import { AlertList, IndicatorSearch, SymbolSearch } from './ChartDialogs';
 import LocalDbGate from './LocalDbGate';
 import '@/lib/customCoins';   // puts the coins you added back into the market list
@@ -22,7 +25,7 @@ import { ReplayBook, ReplayFeed, WARMUP } from '@/lib/replay';
 import { paramsOf, studyOf } from '@/lib/studies';
 import { MarketFeed, PriceWatch } from '@/lib/market';
 import { CHART_TYPES, DEFAULT_SETTINGS, PRESETS, loadSettings, saveSettings, type ChartSettings } from '@/lib/settings';
-import { setThemePref, useTheme } from '@/lib/theme';
+import { setThemePref, useTheme, type ThemePref } from '@/lib/theme';
 
 const listed = (f: FutSym) => f.cat === 'Crypto' || f.cat === 'Metals';
 const noop = () => {};
@@ -56,7 +59,12 @@ function Screen() {
   const [toast, setToast] = useState<{ msg: string; kind: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const chart = useRef<ChartHandle>(null);
-  const { theme } = useTheme();
+  const { theme, pref } = useTheme();
+  const [savedTheme, setSavedTheme] = usePersisted('chart.theme', '');
+  const [picking, setPicking] = useState<null | { pref: ThemePref }>(null), [preview, setPreview] = useState('');
+  // a colour theme applies only on its own light or dark base, so changing that elsewhere in the app still works
+  const saved = themeOf(preview || savedTheme), look = saved && saved.base === theme ? saved : themeOf(theme)!;
+  const showTheme = (k: string) => { setPreview(k); const t = themeOf(k)!; if (t.base !== theme) setThemePref(t.base); };
   const [lev, setLev] = useState(25), [margin, setMargin] = useState('50');   // used by replay's practice trades only
   useFeed(feed); useDraw(draw);
   const [studyParams, setStudyParams] = usePersisted<Record<string, number[]>>('chart.studyParams', {});
@@ -82,12 +90,14 @@ function Screen() {
     setTpPct: (id: number, pct: number) => { wallet.call({ action: 'tpPct', id, pct }); },
   };
 
+  // the theme colours the candles too, unless you have chosen your own candle colours
+  const shown = { ...st, upColor: st.upColor === DEFAULT_SETTINGS.upColor ? look.up : st.upColor, dnColor: st.dnColor === DEFAULT_SETTINGS.dnColor ? look.dn : st.dnColor };
   const setSettings = (p: Partial<ChartSettings>) => setSt(s => { const n = { ...s, ...p }; saveSettings(n); return n; });
 
   useEffect(() => {
     // simulated prices must never set off, and so use up, a saved alert
     feed.onPrice = (s, p) => { if (feed.mode === 'live') draw.checkAlerts(s, p); };
-    draw.onAlert = a => { store.toast(`🔔 ${a.sym} crossed ${fmt(a.price, FUT_SYMS.find(f => f.sym === a.sym)?.dec ?? 2)}`, 'good'); playAlert(); };
+    draw.onAlert = a => { store.toast(`${a.sym} crossed ${fmt(a.price, FUT_SYMS.find(f => f.sym === a.sym)?.dec ?? 2)}`, 'good'); playAlert(); };
     unlockAudio(); draw.load(); setSt(loadSettings());
     const off = draw.listenOtherWindows();
     const q = new URLSearchParams(window.location.search);
@@ -141,7 +151,7 @@ function Screen() {
     if (feed.mode !== 'live') return store.toast('Replay needs real candles. Wait for the connection.', 'bad');
     if (cs.length < WARMUP + 100) return store.toast('Still loading history. Try again in a moment.');
     const f = new ReplayFeed(feed.fs, feed.tf, cs, WARMUP + Math.random() * Math.max(0, cs.length - WARMUP - 200)), d = new DrawStore(false);
-    d.onAlert = a => store.toast(`🔔 Replay crossed ${fmt(a.price, f.fs.dec)}`, 'good');
+    d.onAlert = a => store.toast(`Replay crossed ${fmt(a.price, f.fs.dec)}`, 'good');
     setSettings({ panel: false }); setCompare(null);
     setReplay({ feed: f, book: new ReplayBook(f, store.toast), draw: d });
   }
@@ -153,30 +163,26 @@ function Screen() {
   const markets = FUT_SYMS.filter(listed).sort((a, b) => Number(b.cat === 'Metals') - Number(a.cat === 'Metals'));   // the few metals first
 
   return (
-    <div id="app" className={'solo' + (st.panel ? '' : ' nopanel')}>
+    <div id="app" className={'solo' + (st.panel ? '' : ' nopanel')} style={{ ...look.vars, background: 'var(--bg)', color: 'var(--text)' }}>
       <header id="top">
-        <b className="jcname">{NAME}</b>
-        <span className="jcsep" />
-        <button className="symbtn" title={`${feed.fs.name} · search markets (Ctrl+K)`} onClick={() => setDialog('symbol')}><b>{feed.fs.sym}</b><span>▾</span></button>
+        <button className="symbtn" title={`${feed.fs.name} · search markets (Ctrl+K)`} onClick={() => setDialog('symbol')}><b>{feed.fs.sym}</b><small>{feed.fs.name}</small><span>▾</span></button>
         <div className="quote">
           {!replay && price != null ? <><b>{fmt(price, feed.fs.dec)}</b>{chg24 != null && <span className={chg24 >= 0 ? 'up' : 'dn'}>{chg24 >= 0 ? '+' : ''}{chg24.toFixed(2)}%</span>}</> : <span className="muted">{replay ? 'Replay' : '…'}</span>}
         </div>
         <span className="jcsep" />
-        <div className="seg" role="group" aria-label="Timeframe">
-          {TFS.map(t => <button key={t.k} className={feed.tf === t ? 'on' : ''} aria-pressed={feed.tf === t} onClick={() => pickTf(t.k)}>{t.k}</button>)}
-        </div>
+        <select className="tbsel" value={feed.tf.k} title="Timeframe" aria-label="Timeframe" onChange={e => { pickTf(e.target.value); e.target.blur(); }}>{TFS.map(t => <option key={t.k} value={t.k}>{t.k}</option>)}</select>
         <span className="jcsep" />
         <select className="tbsel" value={st.type} title="Chart type" aria-label="Chart type" onChange={e => { setSettings({ type: e.target.value as ChartSettings['type'] }); e.target.blur(); }}>{CHART_TYPES.map(t => <option key={t.k} value={t.k}>{t.label}</option>)}</select>
         <button className="nbtn" title="Indicators ( / )" onClick={() => setDialog('indicators')}><SquareFunction size={16} /><span>Indicators</span></button>
         <button className="nbtn" title="Compare with another market" disabled={!!replay} onClick={() => setDialog('compare')}><GitCompareArrows size={16} /><span>Compare</span></button>
         {compare && <button className="chip" title="Stop comparing" onClick={() => setCompare(null)}>{compare.fs.sym} ✕</button>}
-        <button className="nbtn" title="Price alerts on all markets" disabled={!!replay} onClick={() => setDialog('alerts')}><Bell size={16} /><span>Alerts</span>{draw.alerts.length > 0 && <i>{draw.alerts.length}</i>}</button>
+        <button className="nbtn" title="Price alerts on all markets" disabled={!!replay} onClick={() => setDialog('alerts')}><BellIcon /><span>Alerts</span>{draw.alerts.length > 0 && <i>{draw.alerts.length}</i>}</button>
         <button className={'nbtn' + (replay ? ' act' : '')} title="Step through past candles" aria-pressed={!!replay} onClick={e => { e.currentTarget.blur(); toggleReplay(); }}><History size={16} /><span>Replay</span></button>
         <button className={'nbtn' + (bot && !replay ? ' act' : '')} title="Long / short bot: every indicator, tested on past candles" aria-pressed={bot && !replay} disabled={!!replay} onClick={() => setBot(v => !v)}><Bot size={16} /><span>Bot</span></button>
         <span className="grow2" />
         <button className="nicon" title="Save the chart as a picture" aria-label="Snapshot" onClick={() => chart.current?.snapshot()}><Camera size={17} /></button>
         <button className="nicon" title="Full screen (F)" aria-label="Full screen" onClick={toggleFull}><Maximize size={17} /></button>
-        <button className="nicon" title={theme === 'light' ? 'Dark theme' : 'Light theme'} aria-label={theme === 'light' ? 'Dark theme' : 'Light theme'} onClick={() => setThemePref(theme === 'light' ? 'black' : 'light')}>{theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}</button>
+        <button className="nicon" title={`Colour theme: ${look.name}`} aria-label="Colour theme" onClick={e => { e.currentTarget.blur(); setPicking({ pref }); }}><Palette size={17} /></button>
         <button className={'nicon' + (st.panel ? ' act' : '')} title="Settings (P)" aria-label="Settings" aria-expanded={st.panel} onClick={() => setSettings({ panel: !st.panel })}><Settings size={17} /></button>
       </header>
       <main id="body">
@@ -200,10 +206,10 @@ function Screen() {
                 );
               })}</div>}
               {replay ? (
-                <Replay {...replay} studies={studies} studyParams={studyParams} settings={st} setSettings={setSettings} theme={theme} leverage={lev} setLev={setLev} margin={margin} setMargin={setMargin} chartRef={chart} onExit={() => setReplay(null)} />
+                <Replay {...replay} studies={studies} studyParams={studyParams} settings={shown} setSettings={setSettings} theme={theme} palette={look.palette} leverage={lev} setLev={setLev} margin={margin} setMargin={setMargin} chartRef={chart} onExit={() => setReplay(null)} />
               ) : (
                 <Chart ref={chart} feed={feed} store={trade} draw={draw} positions={wallet.state?.positions ?? none} history={wallet.state?.history ?? none} compact studies={studies} studyParams={studyParams} compare={compare} onSettings={() => setSettings({ panel: true })}
-                  settings={st} setSettings={setSettings} theme={theme} resetKey={`${feed.fs.sym}|${feed.tf.k}`}
+                  settings={shown} setSettings={setSettings} theme={theme} palette={look.palette} resetKey={`${feed.fs.sym}|${feed.tf.k}`}
                   leverage={1} setLev={noop} margin="" setMargin={noop} onInstant={noop}>
                   <PropsBar draw={draw} />
                 </Chart>
@@ -227,6 +233,9 @@ function Screen() {
         current={dialog === 'symbol' ? feed.fs.sym : compare?.fs.sym ?? ''} favs={favs} onFav={k => setFavs(v => (v.includes(k) ? v.filter(x => x !== k) : [...v, k]))} onPick={dialog === 'symbol' ? pickSymbol : pickCompare} onClose={() => setDialog(null)} />}
       {dialog === 'alerts' && <AlertList draw={draw} current={feed.fs} price={feed.mode === 'live' ? price : null} onOpen={s => { if (markets.some(f => f.sym === s)) pickSymbol(s); }} onClose={() => setDialog(null)} />}
       {dialog === 'indicators' && <IndicatorSearch show={st.show} studies={studies} onPreset={k => { const x = PRESETS.find(v => v.k === k); if (x) { setSettings({ show: { ...x.show } }); setStudies([]); } }} onShow={k => setSettings({ show: { ...st.show, [k]: !st.show[k] } })} onStudy={toggleStudy} onClose={() => setDialog(null)} />}
+      {picking && <ThemePicker current={look.k} onPreview={showTheme}
+        onPick={k => { showTheme(k); setSavedTheme(k); setPreview(''); setPicking(null); }}
+        onCancel={() => { if (preview) setThemePref(picking.pref); setPreview(''); setPicking(null); }} />}
       <div id="toast" className={toast ? 'show ' + toast.kind : ''}>{toast?.msg}</div>
     </div>
   );

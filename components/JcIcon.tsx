@@ -1,9 +1,10 @@
 // The drawing bar's icons on /jc. Common ones come from lucide; the chart shapes, which lucide has none of,
 // are drawn to match: 24px grid, one thin stroke, round ends, open circles where a shape has handles.
-import { Brush, Camera, Eye, EyeOff, LockKeyhole, Magnet, MousePointer2, Redo2, Ruler, Square, Trash2, Type, Undo2, BellPlus, type LucideIcon } from 'lucide-react';
+import { Brush, Camera, Eye, EyeOff, LockKeyhole, Magnet, MousePointer2, Redo2, Ruler, Square, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react';
+import BellIcon from './BellIcon';
 
 const LUCIDE: Record<string, LucideIcon> = {
-  cursor: MousePointer2, rect: Square, brush: Brush, text: Type, measure: Ruler, alert: BellPlus, magnet: Magnet, stay: LockKeyhole,
+  cursor: MousePointer2, rect: Square, brush: Brush, text: Type, measure: Ruler, magnet: Magnet, stay: LockKeyhole,
   eye: Eye, eyeoff: EyeOff, undo: Undo2, redo: Redo2, trash: Trash2, camera: Camera,
 };
 const dot = (x: number, y: number) => <circle cx={x} cy={y} r="2" />;
@@ -24,6 +25,7 @@ const box = (long: boolean) => <>
 </>;
 
 export default function JcIcon({ n }: { n: string }) {
+  if (n === 'alert') return <BellIcon size={19} plus />;
   const L = LUCIDE[n];
   if (L) return <L size={19} strokeWidth={1.6} />;
   return (
