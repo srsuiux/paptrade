@@ -44,28 +44,20 @@ export default function BotPanel({ feed, onClose }: { feed: MarketFeed; onClose:
     const study = state?.s === 'ready' ? state.study : null;
     const votes = now.all.map(r => vote(r, i)), longs = votes.filter(v => v > 0).length, shorts = votes.filter(v => v < 0).length;
     const call = study && now.x ? predict(study.model.fit, now.x) : null;
-    const long = call ? Math.round((call.long.p / (call.long.p + call.short.p || 1)) * 100) : null;
     const t = study?.model.test, proven = study?.model.proven;
     const confidence = !t ? '…' : proven ? 'Passed the test' : t.avgR > 0 && t.trades > 1 ? 'Low: could be luck' : 'None';
     const need = 100 / (1 + RR);
     const risk = STOP_ATR * (atrCalc(cs, 14)[i] ?? 0), d = call?.side === 'short' ? -1 : 1, price = cs[cs.length - 1].c;
     body = <>
-      {long != null && <>
-        <div className="botsplit" role="img" aria-label={`Long ${long} percent, short ${100 - long} percent`}>
-          <i className="l" style={{ width: long + '%' }} /><i className="s" style={{ width: 100 - long + '%' }} />
-        </div>
-        <div className="botpct"><b className="up">LONG {long}%</b><b className="dn">SHORT {100 - long}%</b></div>
-        <p className="note">How the model’s two odds compare. It is not the chance of winning: that is below, with the test.</p>
-      </>}
       {state?.s === 'loading' && <p className="note">{state.text}</p>}
       {state?.s === 'error' && <p className="note dn">Could not study: {state.text}. A longer timeframe may have enough candles.</p>}
       {call && study && t && <>
-        <div className="reading"><span>Verdict</span><b className={call.side && proven ? (call.side === 'long' ? 'up' : 'dn') : ''}>{!call.side ? 'No trade' : `${proven ? 'Call' : 'Leans'} ${call.side.toUpperCase()}`}</b></div>
+        <div className="reading"><span>Verdict</span><b className={call.side && proven ? (call.side === 'long' ? 'up' : 'dn') : ''}>{call.side && proven ? `Call ${call.side.toUpperCase()}` : 'No call'}</b></div>
         <div className="reading"><span>Confidence</span><b className={proven ? 'up' : 'dn'}>{confidence}</b></div>
-        <p className={'note ' + (proven ? 'up' : 'dn')}>{proven ? 'It made money after fees on candles it did not learn from. That is the past, not a promise.' : 'No proven edge on candles it did not learn from. Do not trade on this number.'}</p>
+        <p className={'note ' + (proven ? 'up' : 'dn')}>{proven ? 'It made money after fees on candles it did not learn from. That is the past, not a promise.' : 'No proven edge on candles it did not learn from, so it does not say long or short. Do not trade on the numbers below.'}</p>
         <div className="reading"><span>Chance a long reaches its target</span><span>{(call.long.p * 100).toFixed(0)}%</span></div>
         <div className="reading"><span>Chance a short reaches its target</span><span>{(call.short.p * 100).toFixed(0)}%</span></div>
-        {call.side && <p className="note">From {fmt(price, fs.dec)}: stop {fmt(price - d * risk, fs.dec)} · target {fmt(price + d * risk * RR, fs.dec)} · give up after {HOLD} candles.</p>}
+        {call.side && proven && <p className="note">From {fmt(price, fs.dec)}: stop {fmt(price - d * risk, fs.dec)} · target {fmt(price + d * risk * RR, fs.dec)} · give up after {HOLD} candles.</p>}
 
         <h4>Full study: test on unseen candles</h4>
         <div className="reading"><span>Trades taken</span><span>{t.trades}</span></div>
@@ -85,7 +77,7 @@ export default function BotPanel({ feed, onClose }: { feed: MarketFeed; onClose:
           <tr key={r.name}><td title={r.says}>{r.name}</td><td className={votes[k] > 0 ? 'up' : votes[k] < 0 ? 'dn' : ''}>{votes[k] > 0 ? 'Long' : votes[k] < 0 ? 'Short' : '–'}</td><td>{rec?.n ? rec.hit.toFixed(0) + '%' : '…'}</td></tr>
         ); })}</tbody>
       </table>
-      <p className="note">“Right” is each indicator alone, {AHEAD} candles ahead, before fees: 50% is a coin flip. The indicators use their usual numbers, and many say nearly the same thing, so agreement between them is weaker evidence than it looks.</p>
+      <p className="note">“Right” is each indicator alone, {AHEAD} candles ahead, before fees: 50% is a coin flip. The indicators use their usual numbers, and many say nearly the same thing, so agreement between them is weaker evidence than it looks. This count is not the bot’s call, and the model’s odds can point the other way.</p>
       {study && <button className="mini" onClick={run}>Study again with the latest candles</button>}
     </>;
   }
