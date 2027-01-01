@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { fmt } from '@/lib/format';
 import { toolOf, PALETTE, type Dash } from '@/lib/drawings';
-import { useDraw } from '@/lib/hooks';
+import { useDraw, useFeed } from '@/lib/hooks';
 import { CHART_TYPES, DEFAULT_SETTINGS, type ChartSettings } from '@/lib/settings';
 import { usePersisted } from '@/lib/persist';
 import type { DrawStore } from '@/lib/drawStore';
@@ -28,10 +28,12 @@ function Num({ v, set, min = 1, max = 500, step = 1 }: { v: number; set: (n: num
   return <input className="num" type="number" value={v} min={min} max={max} step={step} onChange={e => { const n = +e.target.value; if (n >= min && n <= max) set(n); }} />;
 }
 
-export default function ControlsPanel({ settings, setSettings, draw, sym, dec, feed, onSnapshot, onCsv }: {
+export default function ControlsPanel({ settings, setSettings, draw, sym, dec, feed, onSnapshot, onCsv, chartOnly, noModel }: {
   settings: ChartSettings; setSettings: (p: Partial<ChartSettings>) => void; draw: DrawStore; sym: string; dec: number; feed: MarketFeed; onSnapshot: () => void; onCsv: () => void;
+  chartOnly?: boolean;   // no account on screen, so the trade overlays and shortcuts are left out
+  noModel?: boolean;     // during replay: the fitted model has seen the later candles
 }) {
-  useDraw(draw);
+  useDraw(draw); useFeed(feed);
   const st = settings, p = st.p;
   const setP = (x: Partial<IndParams>) => setSettings({ p: { ...p, ...x } });
   const setShow = (k: keyof ChartSettings['show'], v: boolean) => setSettings({ show: { ...st.show, [k]: v } });
@@ -62,10 +64,10 @@ export default function ControlsPanel({ settings, setSettings, draw, sym, dec, f
             <button className="mini" onClick={onCsv} title="Download the loaded candles as a spreadsheet file">CSV</button></div>
         </Sec>
 
-        <Sec title={`Model from history · ${feed.tf.k}`}>
+        {!noModel && <Sec title={`Model from history · ${feed.tf.k}`}>
           <Tog on={st.show.model} set={v => setShow('model', v)} label="Show past calls on chart" hint="Diamonds where the model, trained only on earlier candles, would have called long or short" />
           <ModelSection feed={feed} dec={dec} />
-        </Sec>
+        </Sec>}
 
         <Sec title={`Long / Short signal · ${feed.tf.k}`} open={false}>
           <Tog on={st.show.signal} set={v => setShow('signal', v)} label="Show on chart" hint="L / S arrows, plus entry, stop and target of the open signal trade" />
@@ -117,10 +119,12 @@ export default function ControlsPanel({ settings, setSettings, draw, sym, dec, f
             <Tog on={st.overlay.legend} set={v => setOv('legend', v)} label="OHLC legend" />
             <Tog on={st.overlay.priceLine} set={v => setOv('priceLine', v)} label="Last price line" />
             <Tog on={st.overlay.countdown} set={v => setOv('countdown', v)} label="Candle timer" />
-            <Tog on={st.overlay.positions} set={v => setOv('positions', v)} label="Open trade lines" />
-            <Tog on={st.overlay.zones} set={v => setOv('zones', v)} label="TP / SL zones" />
-            <Tog on={st.overlay.liq} set={v => setOv('liq', v)} label="Liquidation line" />
-            <Tog on={st.overlay.markers} set={v => setOv('markers', v)} label="Closed-trade markers" />
+            {!chartOnly && <>
+              <Tog on={st.overlay.positions} set={v => setOv('positions', v)} label="Open trade lines" />
+              <Tog on={st.overlay.zones} set={v => setOv('zones', v)} label="TP / SL zones" />
+              <Tog on={st.overlay.liq} set={v => setOv('liq', v)} label="Liquidation line" />
+              <Tog on={st.overlay.markers} set={v => setOv('markers', v)} label="Closed-trade markers" />
+            </>}
             <Tog on={st.overlay.alerts} set={v => setOv('alerts', v)} label="Price alerts" />
           </div>
         </Sec>
@@ -153,7 +157,7 @@ export default function ControlsPanel({ settings, setSettings, draw, sym, dec, f
         </Sec>
 
         <Sec title="Shortcuts" open={false}>
-          <div className="note">P chart settings · F full screen · C center trade · R reset view · L / S long / short · Del delete drawing · Ctrl+Z undo · Ctrl+Shift+Z redo · Ctrl+D duplicate · Esc cancel · Shift+drag measure · Shift while drawing = straight line / square · Shift while moving = one axis · Cmd/Ctrl while drawing flips the magnet · Alt+T trend · Alt+H horizontal · Alt+V vertical · Alt+F fib · drag price axis to scale · double-click axis for auto · right-click the chart for quick actions · ← → pan · + / − zoom · End jumps to the latest candle.</div>
+          <div className="note">P chart settings · F full screen · {chartOnly ? '' : 'C center trade · '}R reset view · {chartOnly ? '' : 'L / S long / short · '}Del delete drawing · Ctrl+Z undo · Ctrl+Shift+Z redo · Ctrl+D duplicate · Esc cancel · Shift+drag measure · Shift while drawing = straight line / square · Shift while moving = one axis · Cmd/Ctrl while drawing flips the magnet · Alt+T trend · Alt+H horizontal · Alt+V vertical · Alt+F fib · drag price axis to scale · double-click axis for auto · right-click the chart for quick actions · ← → pan · + / − zoom · End jumps to the latest candle.</div>
         </Sec>
       </div>
     </aside>

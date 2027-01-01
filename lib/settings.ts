@@ -1,10 +1,12 @@
 import { kvSet } from '@/lib/localdb';
 import { DEFAULT_PARAMS, type IndParams } from './indicators';
 
-export type ChartType = 'candles' | 'hollow' | 'bars' | 'line' | 'area' | 'ha';
+export type ChartType = 'candles' | 'hollow' | 'bars' | 'line' | 'area' | 'ha' | 'step' | 'markers' | 'hlc' | 'baseline' | 'columns' | 'highlow' | 'volume';
 export const CHART_TYPES: { k: ChartType; label: string }[] = [
   { k: 'candles', label: 'Candles' }, { k: 'hollow', label: 'Hollow' }, { k: 'bars', label: 'Bars' },
   { k: 'line', label: 'Line' }, { k: 'area', label: 'Area' }, { k: 'ha', label: 'Heikin Ashi' },
+  { k: 'volume', label: 'Volume candles' }, { k: 'markers', label: 'Line with markers' }, { k: 'step', label: 'Step line' },
+  { k: 'hlc', label: 'HLC area' }, { k: 'baseline', label: 'Baseline' }, { k: 'columns', label: 'Columns' }, { k: 'highlow', label: 'High-low' },
 ];
 
 export interface ChartSettings {

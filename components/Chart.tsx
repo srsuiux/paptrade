@@ -1,13 +1,15 @@
 'use client';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import BellIcon, { BELL_PATH } from './BellIcon';
 import { clamp, fmt, MON, pad2, sgn } from '@/lib/format';
 import { computeAll, heikinAshi, srLevels, volumeProfile, type IndSet } from '@/lib/indicators';
-import { CANVAS, type Theme } from '@/lib/theme';
+import { CANVAS, type Palette, type Theme } from '@/lib/theme';
 import { dirOf, upnl } from '@/lib/engine';
 import { useFeed } from '@/lib/hooks';
 import { hitDrawing, moveHandle, newDrawing, renderDrawing, toolOf, translate, type DCtx, type Drawing, type DrawType, type Pt } from '@/lib/drawings';
 import { analyse, ENTRY, type SignalSet } from '@/lib/signal';
 import { modelStore } from '@/lib/modelStore';
+import { paramsOf, studyLabel, studyOf, type Line } from '@/lib/studies';
 import InsideCandle from './InsideCandle';
 import type { ChartView } from '@/lib/popout';
 import type { DrawStore } from '@/lib/drawStore';
@@ -23,9 +25,13 @@ export interface ChartHandle { focus(id: number): void; center(): void; reset():
 interface Props {
   feed: MarketFeed; store: Pick<AccountStore, 'toast' | 'note' | 'setLevel' | 'close'> & Partial<Pick<AccountStore, 'closePart' | 'setTpPct'>>; draw: DrawStore; positions: Position[]; history: Closed[];
   settings: ChartSettings; setSettings: (p: Partial<ChartSettings>) => void; leverage: number; setLev: (n: number) => void; margin: string; setMargin: (s: string) => void;
-  onInstant: (side: Side) => void; resetKey: string; theme: Theme; children?: ReactNode;
+  onInstant: (side: Side) => void; resetKey: string; theme: Theme; palette?: Palette; children?: ReactNode;
   compact?: boolean;   // a cell of the 2x2 grid: no quick Long/Short bar
   active?: boolean;    // only the active chart answers keyboard shortcuts (default true)
+  studies?: string[];              // extra indicators, from lib/studies
+  studyParams?: Record<string, number[]>;
+  compare?: MarketFeed | null;     // a second market drawn over this one, as change from the left edge
+  onSettings?: () => void;         // adds "Settings…" to the right-click menu
 }
 
 const FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif';
@@ -36,6 +42,7 @@ const INSIDE_TFS = ['5m', '15m'];   // timeframes with the inside-candle view
 const hexA = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
 
 type Arr = (number | null)[];
+const sgnPct = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2)}%`;
 // val stays null until a drag that started on the entry line has really moved
 interface LineDrag { id: number; k: 'tp' | 'sl'; val: number | null; y0: number; fromEntry: boolean }
 interface Measure { i0: number; p0: number; i1: number; p1: number; live: boolean }
@@ -67,7 +74,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
     focusId: null as number | null, hover: null as null | { x: number; y: number },
     drag: null as null | { x: number; y: number; off: number; man: null | { lo: number; hi: number } },
     lineDrag: null as LineDrag | null, measure: null as Measure | null, LY: null as Layout | null,
-    IND: null as IndSet | null, indAt: 0, shape: '', SIG: null as SignalSet | null, HA: null as Candle[] | null, key: '', W: 0, H: 0, DPR: 1, dirty: false,
+    IND: null as IndSet | null, ST: null as null | { key: string; shape: string; at: number; list: { name: string; pane: boolean; guides?: number[]; lines: Line[] }[] }, indAt: 0, shape: '', SIG: null as SignalSet | null, HA: null as Candle[] | null, key: '', W: 0, H: 0, DPR: 1, dirty: false,
     creating: null as null | { id: number; idx: number; down: { x: number; y: number } },
     edit: null as null | { id: number; kind: 'handle' | 'body'; i: number; start: Pt; orig: Pt[] },
     axis: null as null | { y0: number; lo: number; hi: number }, brushing: false,
@@ -93,7 +100,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
     snapshot() {
       const cv = cvRef.current; if (!cv) return;
       const out = document.createElement('canvas'); out.width = cv.width; out.height = cv.height;   // add the theme background
-      const o = out.getContext('2d')!; o.fillStyle = CANVAS[P.current.theme].bg; o.fillRect(0, 0, out.width, out.height); o.drawImage(cv, 0, 0);
+      const o = out.getContext('2d')!; o.fillStyle = (P.current.palette ?? CANVAS[P.current.theme]).bg; o.fillRect(0, 0, out.width, out.height); o.drawImage(cv, 0, 0);
       out.toBlob(b => { if (b) download(b, 'png'); });
     },
     exportCsv() {
@@ -144,7 +151,8 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
 
   useEffect(() => { S.focusId = null; S.view.follow = false; S.view.offset = 0; if (S.view.visible > 400) S.view.visible = 120; S.measure = null; S.sr = null; S.key = ''; S.manual = null; S.creating = null; setMenu(null); setInside(null); invalidateRef.current(); }, [props.resetKey, S]);
   useEffect(() => { invalidateRef.current(); }, [inside]);
-  useEffect(() => { invalidateRef.current(); }, [props.positions, props.history, props.settings, props.leverage, props.theme]);
+  useEffect(() => { invalidateRef.current(); }, [props.positions, props.history, props.settings, props.leverage, props.theme, props.palette, props.studies, props.studyParams, props.compare]);
+  useEffect(() => props.compare?.onTickEvent(() => invalidateRef.current()), [props.compare]);
   useEffect(() => { if (props.settings.autoScale) S.manual = null; }, [props.settings.autoScale, S]);
 
   useEffect(() => {
@@ -165,7 +173,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       const r = box.getBoundingClientRect();
       S.DPR = window.devicePixelRatio || 1; S.W = Math.floor(r.width); S.H = Math.floor(r.height);
       cv.width = S.W * S.DPR; cv.height = S.H * S.DPR; cv.style.width = S.W + 'px'; cv.style.height = S.H + 'px';
-      invalidate();
+      draw_();   // sizing wipes the canvas: redraw now, or a blank frame gets painted
     }
     const ro = new ResizeObserver(resize); ro.observe(box);
 
@@ -185,7 +193,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       const { W, H, DPR, view } = S, candles = feed.candles, st = P.current.settings, tf = feed.tf, fs = feed.fs, dec = fs.dec, ms = tf.sec * 1000;
       if (!W || !H) return;
       const f = (v: number | null | undefined, d = dec) => fmt(v, d);
-      const C = CANVAS[P.current.theme];
+      const C = P.current.palette ?? CANVAS[P.current.theme];
       g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, H); g.textBaseline = 'middle';
       const n = candles.length;
       if (n < 2) { g.fillStyle = C.muted; g.font = '13px ' + FONT; g.textAlign = 'center'; g.fillText('Loading market data…', W / 2, H / 2); legend.innerHTML = ''; return; }
@@ -200,7 +208,16 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
 
       const pw = W - AX, avail = H - TX;
       const hv = show.vol ? Math.round(avail * 0.13) : 0, hr = show.rsi ? Math.round(avail * 0.17) : 0, hm = show.macd ? Math.round(avail * 0.17) : 0;
-      const hs = show.stoch ? Math.round(avail * 0.15) : 0, hp = avail - hv - hr - hm - hs;
+      const hs = show.stoch ? Math.round(avail * 0.15) : 0;
+      const picked = P.current.studies ?? [], saved = P.current.studyParams ?? {};
+      // values from another market, timeframe or setting are never shown; only a price change may wait, as above
+      const stShape = `${shape}|${picked.join()}|${JSON.stringify(saved)}`;
+      if (!S.ST || S.ST.shape !== stShape || (S.ST.key !== key && (n < 3000 || Date.now() - S.ST.at > 300)))
+        S.ST = { key, shape: stShape, at: Date.now(), list: picked.flatMap(k => { const s = studyOf(k); if (!s) return []; const p = paramsOf(s, saved[k]); return [{ name: studyLabel(s, p), pane: s.pane, guides: s.guides, lines: s.calc(candles, p) }]; }) };
+      const over = S.ST.list.filter(s => !s.pane), panes = S.ST.list.filter(s => s.pane);
+      // many panes share at most half the chart between them, so the candles keep their room
+      const hx = panes.length ? Math.round(Math.min(avail * 0.14, Math.max(0, avail * 0.6 - hv - hr - hm - hs) / panes.length)) : 0;
+      const hp = avail - hv - hr - hm - hs - hx * panes.length;
       focusStep();
       view.visible = clamp(view.visible, 20, MAX_BARS);
       view.offset = clamp(view.offset, -Math.floor(view.visible * 0.75), Math.max(0, n - 10));
@@ -214,6 +231,19 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         const c = candles[i]; lo = Math.min(lo, c.l); hi = Math.max(hi, c.h);
         const bu = IND.bb.u[i], bl = IND.bb.l[i];
         if (show.bb && bu != null && bl != null) { hi = Math.max(hi, bu); lo = Math.min(lo, bl); }
+      }
+      // the other market, as the price this one would be at had it moved as much since the left edge
+      const other = P.current.compare, cmp: Arr = [];
+      if (other && other.mode !== 'demo' && other.tf.k === tf.k && other.candles.length > 1) {
+        const oc = other.candles; let j = 0, baseO: number | null = null, baseC = 0;
+        if (oc[0].t > candles[i0].t && !other.filling) other.loadBack(candles[i0].t);
+        while (j < oc.length - 1 && oc[j + 1].t <= candles[i0].t) j++;
+        for (let i = i0; i <= i1; i++) {
+          while (j < oc.length - 1 && oc[j + 1].t <= candles[i].t) j++;
+          if (oc[j].t > candles[i].t) continue;
+          if (baseO == null) { baseO = oc[j].c; baseC = candles[i].c; }
+          const v = baseC * (oc[j].c / baseO); cmp[i] = v; lo = Math.min(lo, v); hi = Math.max(hi, v);
+        }
       }
       if (fp) for (const v of [fp.entry, lvl(fp, 'tp'), lvl(fp, 'sl')]) if (v) { hi = Math.max(hi, v); lo = Math.min(lo, v); }
       if (!isFinite(lo)) { lo = candles[n - 1].c * 0.99; hi = candles[n - 1].c * 1.01; }
@@ -250,6 +280,12 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         g.font = '11px ' + FONT; const w = g.measureText(text).width + 10, x0 = align === 'right' ? x - w : x;
         box2(x0, y - 8, w, 16, bg); g.fillStyle = fg; g.textAlign = 'left'; g.fillText(text, x0 + 5, y + 0.5);
       };
+      /** A price alert's label: the bell, then the price. */
+      const bellTag = (text: string, x: number, y: number) => {
+        g.font = '11px ' + FONT; const w = g.measureText(text).width + 24, x0 = x - w;
+        box2(x0, y - 8, w, 16, '#6b5a12'); g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(text, x0 + 19, y + 0.5);
+        g.save(); g.translate(x0 + 5, y - 6); g.scale(0.5, 0.5); g.fill(new Path2D(BELL_PATH)); g.restore();
+      };
       const axisTag = (text: string, y: number, bg: string) => { box2(W - AX + 1, y - 9, AX - 2, 18, bg, 2); g.fillStyle = '#fff'; g.font = '11.5px ' + FONT; g.textAlign = 'left'; g.fillText(text, W - AX + 6, y + 0.5); };
       const path = (arr: Arr | number[], XX: (i: number) => number, YY: (v: number) => number, a: number, b: number) => {
         g.beginPath(); let pen = false;
@@ -281,6 +317,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       if (hr) { g.moveTo(0, hp + hv + 0.5); g.lineTo(W, hp + hv + 0.5); }
       if (hm) { g.moveTo(0, hp + hv + hr + 0.5); g.lineTo(W, hp + hv + hr + 0.5); }
       if (hs) { g.moveTo(0, hp + hv + hr + hm + 0.5); g.lineTo(W, hp + hv + hr + hm + 0.5); }
+      panes.forEach((_, p) => { const y = hp + hv + hr + hm + hs + p * hx + 0.5; g.moveTo(0, y); g.lineTo(W, y); });
       g.stroke();
 
       g.save(); g.beginPath(); g.rect(0, 0, pw, hp); g.clip();   // lines stay inside the price pane
@@ -314,7 +351,32 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
 
       // price series (chart type)
       const bw = Math.max(1, Math.floor(cw * 0.7));
-      if (st.type === 'line' || st.type === 'area') {
+      if (st.type === 'step' || st.type === 'markers') {
+        g.lineWidth = 2; g.strokeStyle = up; g.beginPath();
+        for (let i = i0; i <= i1; i++) { const x = X(i), y = Y(candles[i].c); if (i === i0) g.moveTo(x, y); else { if (st.type === 'step') g.lineTo(x, Y(candles[i - 1].c)); g.lineTo(x, y); } }
+        g.stroke();
+        if (st.type === 'markers' && cw > 4) { g.fillStyle = up; for (let i = i0; i <= i1; i++) { g.beginPath(); g.arc(X(i), Y(candles[i].c), 2.5, 0, 7); g.fill(); } }
+      } else if (st.type === 'hlc') {
+        g.beginPath();
+        for (let i = i0; i <= i1; i++) g.lineTo(X(i), Y(candles[i].h));
+        for (let i = i1; i >= i0; i--) g.lineTo(X(i), Y(candles[i].l));
+        g.closePath(); g.fillStyle = hexA(up, 0.16); g.fill();
+        g.lineWidth = 1; g.strokeStyle = up; path(candles.map(c => c.h), X, Y, i0, i1); g.stroke(); g.strokeStyle = dn; path(candles.map(c => c.l), X, Y, i0, i1); g.stroke();
+        g.lineWidth = 2; g.strokeStyle = C.text; path(candles.map(c => c.c), X, Y, i0, i1); g.stroke();
+      } else if (st.type === 'baseline') {
+        const at = hp / 2, closes = candles.map(c => c.c);
+        for (const [y0, col] of [[0, up], [at, dn]] as const) {
+          g.save(); g.beginPath(); g.rect(0, y0, pw, at); g.clip();
+          path(closes, X, Y, i0, i1); g.lineTo(X(i1), at); g.lineTo(X(i0), at); g.closePath(); g.fillStyle = hexA(col, 0.18); g.fill();
+          g.lineWidth = 2; g.strokeStyle = col; path(closes, X, Y, i0, i1); g.stroke(); g.restore();
+        }
+        g.setLineDash([3, 3]); g.strokeStyle = C.guide; g.lineWidth = 1; g.beginPath(); g.moveTo(0, at); g.lineTo(pw, at); g.stroke(); g.setLineDash([]);
+      } else if (st.type === 'columns' || st.type === 'highlow') {
+        for (let i = i0; i <= i1; i++) {
+          const c = candles[i], top = st.type === 'columns' ? Y(c.c) : Y(c.h), end = st.type === 'columns' ? hp : Y(c.l);
+          g.fillStyle = hexA(c.c >= c.o ? up : dn, 0.75); g.fillRect(Math.round(X(i) - bw / 2), top, bw, Math.max(1, end - top));
+        }
+      } else if (st.type === 'line' || st.type === 'area') {
         const closes = candles.map(c => c.c);
         if (st.type === 'area') {
           g.beginPath(); let started = false, lastX = 0;
@@ -324,24 +386,35 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         }
         g.lineWidth = 2; g.strokeStyle = up; path(closes, X, Y, i0, i1); g.stroke();
       } else {
+        let mostVol = 0; for (let i = i0; i <= i1; i++) mostVol = Math.max(mostVol, candles[i].v); mostVol ||= 1;
         for (let i = i0; i <= i1; i++) {
           const c = dc[i], x = Math.round(X(i)), isUp = c.c >= c.o, col = isUp ? up : dn;
           const yh = Y(c.h), yl = Y(c.l), yo = Y(c.o), yc = Y(c.c);
           g.fillStyle = col; g.strokeStyle = col;
+          const w = st.type === 'volume' ? Math.max(1, Math.round(bw * (0.15 + 0.85 * (c.v / mostVol)))) : bw;
           if (st.type === 'bars') {
             g.lineWidth = 1; g.beginPath(); g.moveTo(x + 0.5, yh); g.lineTo(x + 0.5, yl); g.moveTo(x - bw / 2, Math.round(yo) + 0.5); g.lineTo(x + 0.5, Math.round(yo) + 0.5); g.moveTo(x + 0.5, Math.round(yc) + 0.5); g.lineTo(x + bw / 2, Math.round(yc) + 0.5); g.stroke();
             continue;
           }
           g.fillRect(x, Math.round(yh), 1, Math.max(1, Math.round(yl - yh)));
           if (cw < 2) continue;   // zoomed far out: the high to low line is all there is room for
-          const bx = Math.round(x - bw / 2), by = Math.round(Math.min(yo, yc)), bh = Math.max(1, Math.round(Math.abs(yo - yc)));
-          if (st.type === 'hollow' && isUp) { g.fillStyle = C.bg; g.fillRect(bx, by, bw, bh); g.lineWidth = 1; g.strokeRect(bx + 0.5, by + 0.5, Math.max(0, bw - 1), Math.max(0, bh - 1)); }
-          else g.fillRect(bx, by, bw, bh);
+          const bx = Math.round(x - w / 2), by = Math.round(Math.min(yo, yc)), bh = Math.max(1, Math.round(Math.abs(yo - yc)));
+          if (st.type === 'hollow' && isUp) { g.fillStyle = C.bg; g.fillRect(bx, by, w, bh); g.lineWidth = 1; g.strokeRect(bx + 0.5, by + 0.5, Math.max(0, w - 1), Math.max(0, bh - 1)); }
+          else g.fillRect(bx, by, w, bh);
         }
       }
       if (show.ema) { g.lineWidth = 1.3; g.strokeStyle = C.ema1; path(IND.e1, X, Y, i0, i1); g.stroke(); g.strokeStyle = C.ema2; path(IND.e2, X, Y, i0, i1); g.stroke(); }
       if (show.ma) { g.lineWidth = 1.8; g.strokeStyle = C.ma; path(IND.ma, X, Y, i0, i1); g.stroke(); }
       if (show.vwap) { g.lineWidth = 1.4; g.strokeStyle = C.vwap; g.setLineDash([6, 3]); path(IND.vwap, X, Y, i0, i1); g.stroke(); g.setLineDash([]); }
+
+      const drawLine = (l: Line, YY: (v: number) => number, zero: number) => {
+        g.strokeStyle = l.color; g.fillStyle = l.color; g.lineWidth = 1.3;
+        if (l.style === 'dots') { for (let i = i0; i <= i1; i++) { const v = l.values[i]; if (v == null) continue; g.beginPath(); g.arc(X(i), YY(v), 1.6, 0, 7); g.fill(); } }
+        else if (l.style === 'bars') { for (let i = i0; i <= i1; i++) { const v = l.values[i]; if (v == null) continue; g.fillStyle = hexA(v >= (l.values[i - 1] ?? v) ? up : dn, 0.7); g.fillRect(Math.round(X(i) - bw / 2), Math.min(zero, YY(v)), bw, Math.max(1, Math.abs(YY(v) - zero))); } }
+        else { path(l.values, X, YY, i0, i1); g.stroke(); }
+      };
+      for (const s of over) for (const l of s.lines) drawLine(l, Y, hp);
+      if (cmp.length) { g.lineWidth = 1.8; g.strokeStyle = '#ff9f43'; path(cmp, X, Y, i0, i1); g.stroke(); }
 
       // supertrend: one segment per direction, so the line breaks where it flips
       if (show.st) {
@@ -444,6 +517,28 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         g.fillStyle = C.muted; g.textAlign = 'left'; g.font = '11px ' + FONT; g.fillText('Stoch 14 3 3', 8, top + 10); g.fillText('80', pw + 8, SY(80)); g.fillText('20', pw + 8, SY(20));
       }
 
+      panes.forEach((s, p) => {
+        const top = hp + hv + hr + hm + hs + p * hx;
+        let a = Infinity, b = -Infinity;
+        for (const l of s.lines) for (let i = i0; i <= i1; i++) { const v = l.values[i]; if (v != null) { a = Math.min(a, v); b = Math.max(b, v); } }
+        for (const v of s.guides ?? []) { a = Math.min(a, v); b = Math.max(b, v); }
+        if (!isFinite(a)) return;
+        const PY = (v: number) => top + 8 + (1 - (v - a) / (b - a || 1)) * (hx - 16);
+        g.save(); g.beginPath(); g.rect(0, top, pw, hx); g.clip();
+        g.setLineDash([3, 4]); g.strokeStyle = C.guide; g.lineWidth = 1;
+        for (const v of s.guides ?? []) { g.beginPath(); g.moveTo(0, PY(v)); g.lineTo(pw, PY(v)); g.stroke(); }
+        g.setLineDash([]);
+        for (const l of s.lines) drawLine(l, PY, PY(Math.max(a, Math.min(b, 0))));
+        g.restore();
+        g.fillStyle = C.muted; g.textAlign = 'left'; g.font = '11px ' + FONT; const hx0 = S.hover, at = hx0 && !S.drag && hx0.x >= 0 && hx0.x < pw ? clamp(Math.round(hx0.x / cw - 0.5 + start), i0, i1) : n - 1;
+        g.fillText(s.name, 8, top + 10);
+        let tx = 16 + g.measureText(s.name).width;
+        for (const l of s.lines) { const v = l.values[at]; if (v == null) continue; const t = Math.abs(v) >= 1000 ? fmt(v, 0) : v.toFixed(Math.abs(v) < 1 ? 4 : 2); g.fillStyle = l.color; g.fillText(t, tx, top + 10); tx += g.measureText(t).width + 8; }
+        g.fillStyle = C.muted;
+        for (const v of s.guides ?? []) g.fillText(String(v), pw + 8, PY(v));
+        const last = s.lines[0].values[n - 1]; if (last != null) axisTag(Math.abs(last) >= 1000 ? fmt(last, 0) : last.toFixed(Math.abs(last) < 1 ? 4 : 2), PY(last), '#3a4557');
+      });
+
       // last price line + tag + candle countdown
       const lc = candles[n - 1], lp = lc.c, upNow = lc.c >= lc.o;
       if (st.overlay.priceLine) {
@@ -472,7 +567,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       if (st.overlay.alerts) for (const a of draw.alerts.filter(x => x.sym === fs.sym)) {
         const y = Y(a.price); if (y < 4 || y > hp - 4) continue;
         g.setLineDash([2, 4]); g.strokeStyle = C.ema1; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.setLineDash([]);
-        tag('🔔 ' + f(a.price), pw - 8, y, '#6b5a12'); axisTag(f(a.price), y, '#6b5a12');
+        bellTag(f(a.price), pw - 8, y); axisTag(f(a.price), y, '#6b5a12');
       }
 
       // open positions: risk/reward zones, entry, TP, SL, liquidation
@@ -534,6 +629,8 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       const rs = IND.rsi[li]; if (show.rsi && rs != null) L += `<span style="color:${C.rsi}">RSI ${rs.toFixed(1)}</span>`;
       const sc = SIG?.score[Math.min(li, n - 2)];
       if (sc != null) L += `<span class="${sc >= ENTRY ? 'up' : sc <= -ENTRY ? 'dn' : ''}">Signal ${sc > 0 ? '+' : ''}${sc.toFixed(0)}</span>`;
+      if (other && cmp.length) { const a = cmp.findIndex(v => v != null), z = cmp[li] ?? cmp[i1]; if (a >= 0 && z != null) L += `<span style="color:#ff9f43">${other.fs.sym} ${z >= cmp[a]! ? '+' : ''}${((z / cmp[a]! - 1) * 100).toFixed(2)}% vs ${fs.sym} ${sgnPct(candles[li].c / candles[a].c - 1)}</span>`; }
+      for (const s of over) { const v = s.lines[0].values[li]; if (v != null) L += `<span style="color:${s.lines[0].color}">${s.name} ${f(v)}</span>`; }
       legend.innerHTML = L;
       if (badgeRef.current) badgeRef.current.hidden = !(S.focusId && view.follow);
       if (latestRef.current) latestRef.current.hidden = view.offset === 0 || !!(S.focusId && view.follow);
@@ -658,7 +755,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       // price axis: drag to scale
       if (x > L.pw && y < L.avail) { S.axis = { y0: y, lo: L.lo, hi: L.hi }; S.manual = { lo: L.lo, hi: L.hi }; if (P.current.settings.autoScale) P.current.setSettings({ autoScale: false }); S.view.follow = false; return; }
       const tool = draw.tool;
-      if (tool === 'alert') { if (y < L.hp) { const px = L.priceAt(y), cur = feed.mkt.price ?? feed.candles[L.n - 1].c; draw.addAlert(feed.fs.sym, Number(px.toFixed(feed.fs.dec)), cur); store.note('alert', `Alert set · ${feed.fs.sym} at ${fmt(px, feed.fs.dec)}`, `Fires when price crosses ${fmt(px, feed.fs.dec)} (now ${fmt(cur, feed.fs.dec)})`, feed.fs.sym); if (!draw.stay) draw.setTool('cursor'); } return; }
+      if (tool === 'alert') { if (y < L.hp) { const px = L.priceAt(y), cur = feed.mkt.price ?? feed.candles[L.n - 1].c; draw.addAlert(feed.fs.sym, Number(px.toFixed(feed.fs.dec)), cur); P.current.store.note('alert', `Alert set · ${feed.fs.sym} at ${fmt(px, feed.fs.dec)}`, `Fires when price crosses ${fmt(px, feed.fs.dec)} (now ${fmt(cur, feed.fs.dec)})`, feed.fs.sym); if (!draw.stay) draw.setTool('cursor'); } return; }
       if (tool === 'measure') { const i = idxAt(x), p = L.priceAt(y); S.measure = { i0: i, p0: p, i1: i, p1: p, live: true }; invalidate(); return; }
       if (tool !== 'cursor') {
         if (y > L.hp) return;
@@ -695,8 +792,8 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
         S.lineDrag = null;
         if (p && v != null && v !== p[ld.k]) {
           const gap = (v - (feed.mkt.price ?? p.entry)) * dirOf(p.side);
-          if (ld.k === 'tp' ? gap <= 0 : gap >= 0) store.toast(`Price has already passed that ${ld.k.toUpperCase()} level`, 'bad');
-          else { store.setLevel(p.id, ld.k, v); store.toast(`${ld.k.toUpperCase()} set at ${fmt(v, feed.fs.dec)}`, 'good'); }
+          if (ld.k === 'tp' ? gap <= 0 : gap >= 0) P.current.store.toast(`Price has already passed that ${ld.k.toUpperCase()} level`, 'bad');
+          else { P.current.store.setLevel(p.id, ld.k, v); P.current.store.toast(`${ld.k.toUpperCase()} set at ${fmt(v, feed.fs.dec)}`, 'good'); }
         }
       }
       if (S.measure) { S.measure.live = false; if (draw.tool === 'measure' && !draw.stay) draw.setTool('cursor'); }
@@ -785,7 +882,7 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       cv.removeEventListener('pointercancel', onUp); cv.removeEventListener('pointerleave', onLeave); cv.removeEventListener('wheel', onWheel); cv.removeEventListener('dblclick', onDbl); cv.removeEventListener('contextmenu', onMenu);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [feed, store, draw]);
+  }, [feed, draw]);   // store is read through P: a parent may pass a new object on every render
 
   /* ---- HUD cards (React) ---- */
   const price = feed.mkt.price, dec = feed.fs.dec;
@@ -811,19 +908,21 @@ const Chart = forwardRef<ChartHandle, Props>(function Chart(props, ref) {
       <div id="legend" ref={legendRef} />
       <div id="focusBadge" ref={badgeRef} hidden onClick={() => { S.focusId = null; S.view.follow = false; invalidateRef.current(); }}>◎ Focused on trade · click to exit</div>
       <button id="latestBtn" ref={latestRef} hidden onClick={goLatest} title="Jump to the latest candle (End)">Latest ⇥</button>
-      {menu && <div className="ctxmenu" style={{ left: Math.max(4, Math.min(menu.x, menu.w - 220)), top: Math.max(4, Math.min(menu.y, menu.h - 250)) }} onContextMenu={e => e.preventDefault()}>
+      {menu && <div className="ctxmenu" style={{ left: Math.max(4, Math.min(menu.x, menu.w - 220)), top: Math.max(4, Math.min(menu.y, menu.h - 310)) }} onContextMenu={e => e.preventDefault()}>
         {INSIDE_TFS.includes(feed.tf.k) && feed.mode === 'live' && <button onClick={pick(() => { const c = feed.candles[candleAt(menu.pt.t)]; if (c) setInside(c.t); })}><span>🔍 Look inside this candle</span></button>}
         {menu.alert && <button onClick={pick(() => deleteAlert(menu.alert!.id, menu.alert!.price))}><span>🗑 Delete alert at</span><b>{fmt(menu.alert.price, dec)}</b></button>}
-        <button onClick={pick(alertHere)}><span>🔔 Alert at</span><b>{fmt(menu.price, dec)}</b></button>
+        <button onClick={pick(alertHere)}><span><BellIcon size={13} /> Alert at</span><b>{fmt(menu.price, dec)}</b></button>
         <button onClick={pick(() => addAt('hline'))}><span>Horizontal line here</span></button>
         <button onClick={pick(() => addAt('longpos'))}><span>Plan a long from here</span></button>
         <button onClick={pick(() => addAt('shortpos'))}><span>Plan a short from here</span></button>
         <hr />
         <button onClick={pick(() => { navigator.clipboard?.writeText(String(menu.price)).then(() => store.toast('Price copied', 'good'), () => store.toast('Could not copy', 'bad')); })}><span>Copy price</span></button>
         <button onClick={pick(resetView)}><span>Reset view</span><span className="kbd">R</span></button>
+        {draw.forSym(feed.fs.sym).length > 0 && <button onClick={pick(() => draw.clearSym(feed.fs.sym))}><span>Remove all drawings ({draw.forSym(feed.fs.sym).length})</span></button>}
+        {props.onSettings && <button onClick={pick(props.onSettings)}><span>Settings…</span></button>}
       </div>}
       {alertPop && <div className="ctxmenu" style={{ left: Math.max(4, Math.min(alertPop.x + 8, alertPop.w - 230)), top: Math.max(4, Math.min(alertPop.y + 8, alertPop.h - 110)) }} role="dialog" aria-label="Price alert">
-        <div className="alpop"><span>🔔 Alert</span><b>{fmt(alertPop.price, dec)}</b></div>
+        <div className="alpop"><span><BellIcon size={13} /> Alert</span><b>{fmt(alertPop.price, dec)}</b></div>
         <button onClick={() => { deleteAlert(alertPop.id, alertPop.price); setAlertPop(null); }}><span>🗑 Delete alert</span></button>
         <button onClick={() => setAlertPop(null)}><span>Keep it</span></button>
       </div>}
